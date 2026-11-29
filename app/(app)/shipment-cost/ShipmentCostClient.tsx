@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation'
 import ShipmentCostInputPanel from '@/components/shipment/ShipmentCostInputPanel'
 import ReceiptConfirmDialog from '@/components/shipment/ReceiptConfirmDialog'
 import ExternalCostDialog from '@/components/shipment/ExternalCostDialog'
+import PendingVendorCostDialog, { type PendingScope } from '@/components/shipment/PendingVendorCostDialog'
 import MonthFilter from '@/components/shared/MonthFilter'
 import { getShipmentCostRow, type PodReturnItem, type PodReturnVendorSummary, type ShipmentCostRow } from './actions'
 import { computeCostSummary, externalRowsWithoutCost, matchesCostSearch } from './utils'
 import { displayVendorName } from '@/lib/vendor-display'
 import { Tabs } from '@/components/ui/Tabs'
-import { Search, X, CheckCircle2, DollarSign, Wallet, FileText, BarChart3, ChevronRight, Download, Phone } from 'lucide-react'
+import { Search, X, CheckCircle2, DollarSign, Wallet, FileText, BarChart3, ChevronRight, Download, Phone, ReceiptText } from 'lucide-react'
 
 function rp(value: number | null | undefined) {
   if (!value) return '-'
@@ -77,6 +78,21 @@ export default function ShipmentCostTable({
     else downloadExcel()
   }
 
+  // Shipment vendor eksternal tanpa biaya: bulan aktif dihitung dari data halaman, semua bulan dimuat saat diminta.
+  const pendingMonthRows = useMemo(() => externalRowsWithoutCost(rows), [rows])
+  const [pendingScope, setPendingScope] = useState<PendingScope | null>(null)
+  const [pendingAll, setPendingAll] = useState<ShipmentCostRow[] | null>(null)
+  const [returnToPending, setReturnToPending] = useState<PendingScope | null>(null)
+  useEffect(() => { setPendingAll(null) }, [initialRows])
+  const monthLabel = selectedMonth === 'all'
+    ? 'Filter aktif'
+    : new Date(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)) - 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+  const closeCostPanel = () => {
+    setActiveRow(null)
+    if (returnToPending) setPendingScope(returnToPending)
+    setReturnToPending(null)
+  }
+
   const vendorBills = selectedVendor
     ? rows.filter((row) => {
         const notesVendor = row.notes?.match(/(?:^|\|\s*)Vendor:\s*([^|]+)/i)?.[1]?.trim()
@@ -90,13 +106,31 @@ export default function ShipmentCostTable({
       {activeRow && (
         <ShipmentCostInputPanel
           row={activeRow}
-          onClose={() => setActiveRow(null)}
+          onClose={closeCostPanel}
           onSaved={(nextRow) => {
             setRows((current) =>
               nextRow ? current.map((row) => (row.id === nextRow.id ? nextRow : row)) : current
             )
-            setActiveRow(null)
+            // Data semua bulan dimuat ulang saat daftar dibuka lagi (biaya trip bisa pindah PSS).
+            setPendingAll(null)
+            closeCostPanel()
             router.refresh()
+          }}
+        />
+      )}
+
+      {pendingScope && (
+        <PendingVendorCostDialog
+          monthRows={pendingMonthRows}
+          monthLabel={monthLabel}
+          initialScope={pendingScope}
+          allRows={pendingAll}
+          onAllRowsLoaded={setPendingAll}
+          onClose={() => setPendingScope(null)}
+          onOpenRow={(row, scope) => {
+            setPendingScope(null)
+            setReturnToPending(scope)
+            setActiveRow(row)
           }}
         />
       )}
@@ -146,6 +180,28 @@ export default function ShipmentCostTable({
               </button>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setPendingScope(pendingMonthRows.length ? 'month' : 'all')}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors ${
+              pendingMonthRows.length
+                ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+            title="Shipment vendor eksternal (Trucking & Retail) yang biayanya belum diinput"
+          >
+            <ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />
+            Biaya Vendor Kosong
+            <span
+              className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums ${
+                pendingMonthRows.length ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-500'
+              }`}
+              aria-label={`${pendingMonthRows.length} shipment pada periode ini`}
+            >
+              {pendingMonthRows.length}
+            </span>
+          </button>
 
           <button
             type="button"

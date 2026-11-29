@@ -143,6 +143,9 @@ export async function getShipmentCosts(filters?: {
   to_date?: string
   month?: string
   id?: number
+  /** Hanya calon baris vendor eksternal tanpa total biaya (null/0). */
+  missing_cost?: boolean
+  limit?: number
 }): Promise<ShipmentCostRow[]> {
   await requireAuthenticatedUser()
   let q = supabaseAdmin
@@ -164,7 +167,7 @@ export async function getShipmentCosts(filters?: {
     `)
     .order('document_date', { ascending: false })
     .order('trip_id', { ascending: true })
-    .limit(500)
+    .limit(filters?.limit ?? 500)
 
   // Default menu Shipment Cost hanya menampilkan yang berstatus Delivered
   const targetStatus = filters?.status ?? 'Delivered'
@@ -181,6 +184,12 @@ export async function getShipmentCosts(filters?: {
   if (filters?.from_date) q = q.gte('document_date', filters.from_date)
   if (filters?.to_date) q = q.lte('document_date', filters.to_date)
   if (filters?.id) q = q.eq('id', filters.id)
+  if (filters?.missing_cost) {
+    // PSS Internal non-pembawa biaya trip juga 0, jadi saring calon eksternal di database agar
+    // batas baris tidak habis oleh Internal. Klasifikasi akhir tetap di pemetaan di bawah.
+    const external = 'or(cost_model.is.null,cost_model.neq.Internal,transporter_service_model.in.(Trucking,Retail))'
+    q = q.or(`and(total_biaya.is.null,${external}),and(total_biaya.eq.0,${external})`)
+  }
 
   const { data, error } = await q
   if (error) throw error
@@ -786,4 +795,26 @@ export async function saveExternalVendorCosts(items: ExternalCostInput[]) {
     const { error } = await supabaseAdmin.from('shipment_tracking').update(update).eq('id', id)
     if (error) throw new Error(error.message)
   }
+}
+
+/**
+ * Semua shipment Delivered vendor eksternal (Trucking/Retail) yang belum punya biaya, lintas bulan.
+ * Trip yang biayanya sudah diisi di PSS lain dianggap lengkap (sama dengan aturan modal Export Excel).
+ */
+export async function getPendingExternalCosts(): Promise<ShipmentCostRow[]> {
+  await requireAuthenticatedUser()
+  const rows = (await getShipmentCosts({ status: 'Delivered', month: 'all', missing_cost: true, limit: 3000 }))
+    .filter(row => row.cost_model !== 'Internal')
+  const tripIds = [...new Set(rows.map(row => row.trip_id).filter(Boolean))] as string[]
+  const costedTrips = new Set<string>()
+  for (let i = 0; i < tripIds.length; i += 200) {
+    const { data, error } = await supabaseAdmin
+      .from('vw_shipment_tms')
+      .select('trip_id')
+      .in('trip_id', tripIds.slice(i, i + 200))
+      .gt('total_biaya', 0)
+    if (error) throw new Error(error.message)
+    for (const item of data ?? []) if (item.trip_id) costedTrips.add(String(item.trip_id))
+  }
+  return rows.filter(row => !(row.trip_id && costedTrips.has(row.trip_id)))
 }
