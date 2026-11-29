@@ -166,7 +166,8 @@ export default function ShipmentCostTable({
       )}
 
       {/* ── Toolbar: Submenu Tabs & Month Filter ── */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-3">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+        <div className="shrink-0">
         <Tabs
           label="Shipment Cost Submenu"
           value={subMenu}
@@ -176,17 +177,18 @@ export default function ShipmentCostTable({
             { value: 'analysis', label: 'Analisa & Laporan', icon: BarChart3 },
           ]}
         />
+        </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2 xl:justify-end">
           {/* Search Box */}
-          <div className="relative">
+          <div className="relative min-w-[12rem] flex-1 sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari Trip, PSS, Customer..."
-              className="w-48 sm:w-60 rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-7 text-xs font-medium text-slate-800 shadow-2xs outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
+              className="h-10 w-full sm:w-60 rounded-xl border border-slate-200 bg-white pl-9 pr-7 text-xs font-medium text-slate-800 shadow-2xs outline-none placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
             />
             {search && (
               <button
@@ -202,7 +204,7 @@ export default function ShipmentCostTable({
           <button
             type="button"
             onClick={() => setPendingScope(pendingMonthRows.length ? 'month' : 'all')}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-2xs transition-colors ${
+            className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3.5 text-xs font-semibold shadow-2xs transition-colors ${
               pendingMonthRows.length
                 ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
                 : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -225,7 +227,7 @@ export default function ShipmentCostTable({
             type="button"
             onClick={startExport}
             disabled={!filteredRows.length}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-700 shadow-2xs hover:bg-emerald-50 hover:border-emerald-200 disabled:opacity-40 transition-colors"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-emerald-700 shadow-2xs hover:bg-emerald-50 hover:border-emerald-200 disabled:opacity-40 transition-colors"
             title="Unduh rekap realisasi biaya kirim bulan ini (format laporan bulanan)"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -247,7 +249,7 @@ export default function ShipmentCostTable({
       {/* ── Submenu 1: Maintain Biaya ── */}
       {/* Ringkasan satu baris: label · nilai · jumlah shipment */}
       {/* TKBM bulanan (input manual, tanpa/dengan PSS) masuk Total biaya sebagai kartu sendiri. */}
-      <section aria-label="Ringkasan biaya" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
+      <section aria-label="Ringkasan biaya" className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
         {[
           { label: 'Total biaya', value: summary.totalBiaya + tkbmTotal, note: `${summary.totalShipment} shipment`, strong: true },
           ...(['Internal', 'Trucking', 'Retail'] as const).map(model => {
@@ -255,21 +257,25 @@ export default function ShipmentCostTable({
             return { label: model, value: modelRows.reduce((sum, row) => sum + (row.total_biaya ?? 0), 0), note: `${modelRows.length} shipment`, strong: false }
           }),
         ].map(card => (
-          <div key={card.label} className={`flex items-baseline gap-2 whitespace-nowrap rounded-xl border px-3.5 py-2.5 ${card.strong ? 'border-indigo-900 bg-indigo-900 text-white' : 'border-slate-200 bg-white'}`}>
-            <span className={`text-[11px] font-semibold uppercase tracking-wider ${card.strong ? 'text-gold-300' : 'text-slate-500'}`}>{card.label}</span>
-            <span className={`font-mono text-base font-bold ${card.strong ? 'text-white' : 'text-slate-900'}`}>{rp(card.value)}</span>
-            <span className={`ml-auto text-xs ${card.strong ? 'text-slate-300' : 'text-slate-500'}`}>{card.note}</span>
+          <div key={card.label} className={`min-w-0 rounded-xl border px-3.5 py-2.5 ${card.strong ? 'col-span-2 md:col-span-1 border-indigo-900 bg-indigo-900 text-white' : 'border-slate-200 bg-white'}`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className={`truncate text-[11px] font-semibold uppercase tracking-wider ${card.strong ? 'text-gold-300' : 'text-slate-500'}`}>{card.label}</span>
+              <span className={`shrink-0 text-xs ${card.strong ? 'text-slate-300' : 'text-slate-500'}`}>{card.note}</span>
+            </div>
+            <div className={`mt-0.5 truncate font-mono text-base font-bold ${card.strong ? 'text-white' : 'text-slate-900'}`}>{rp(card.value)}</div>
           </div>
         ))}
         <button
           type="button"
           onClick={() => setTkbmOpen(true)}
-          className="flex items-baseline gap-2 whitespace-nowrap rounded-xl border border-dashed border-indigo-300 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-indigo-400 hover:bg-indigo-50/60"
+          className="min-w-0 rounded-xl border border-dashed border-indigo-300 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-indigo-400 hover:bg-indigo-50/60"
           title="Kelola biaya TKBM/SPSI bulanan (input manual, dengan atau tanpa PSS)"
         >
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">TKBM bulanan</span>
-          <span className="font-mono text-base font-bold text-slate-900">{rp(tkbmTotal)}</span>
-          <span className="ml-auto text-xs font-semibold text-indigo-600">{tkbm.length ? `${tkbm.length} entri · kelola` : '+ Input'}</span>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-slate-500">TKBM bulanan</span>
+            <span className="shrink-0 text-xs font-semibold text-indigo-600">{tkbm.length ? `${tkbm.length} entri · kelola` : '+ Input'}</span>
+          </div>
+          <div className="mt-0.5 truncate font-mono text-base font-bold text-slate-900">{rp(tkbmTotal)}</div>
         </button>
       </section>
 
