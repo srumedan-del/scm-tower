@@ -120,10 +120,10 @@ export function ScmKanbanBoard({
           return (
             <div
               key={column}
-              className="flex-shrink-0 w-80 bg-slate-50/90 rounded-2xl border border-slate-200/80 p-3.5 flex flex-col h-full shadow-sm transition-all"
+              className="flex-shrink-0 w-80 bg-slate-50/90 rounded-2xl border border-slate-200/80 p-2.5 flex flex-col h-full shadow-sm transition-all"
             >
               {/* Column Header */}
-              <div className="flex items-center justify-between mb-3 px-1 flex-shrink-0">
+              <div className="flex items-center justify-between mb-2 px-1 flex-shrink-0">
                 <div className="flex items-center gap-2">
                   <span className={`h-2.5 w-2.5 rounded-full ${config.dotColor}`} />
                   <span className="text-xs font-bold tracking-wider uppercase text-slate-700">
@@ -157,7 +157,7 @@ export function ScmKanbanBoard({
               </div>
 
               {/* Column Cards (Scrollable internally) */}
-              <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1 scrollbar-thin">
+              <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1 scrollbar-thin">
                 {!hasCards ? (
                   <div
                     onClick={() => toggleEmptyColumn(column)}
@@ -183,7 +183,7 @@ export function ScmKanbanBoard({
                         layoutId={`task-${t.id}`}
                         layout="position"
                         transition={{ type: 'spring', duration: 0.35, bounce: 0 }}
-                        className={`group relative rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm transition-[border-color,box-shadow] hover:border-slate-300 hover:shadow-md ${
+                        className={`group relative rounded-xl border border-slate-200 bg-white px-2.5 py-2 shadow-sm transition-[border-color,box-shadow] hover:border-slate-300 hover:shadow-md ${
                           t.status === 'BLOCKED' ? 'border-l-4 border-l-red-500' : ''
                         }`}
                       >
@@ -192,24 +192,27 @@ export function ScmKanbanBoard({
                           onClick={() => onSelectTask(t)}
                           className="cursor-pointer"
                         >
-                          <h4 className="text-sm font-semibold text-slate-900 leading-snug line-clamp-2 hover:text-brand-primary transition-colors">
+                          <h4
+                            className="text-[13px] font-semibold text-slate-900 leading-snug truncate hover:text-brand-primary transition-colors"
+                            title={t.name}
+                          >
                             {t.icon ? <span className="mr-1.5">{t.icon}</span> : null}
                             {t.name}
                           </h4>
 
                           {t.description && (
-                            <p className="mt-1.5 text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                            <p className="mt-0.5 text-[11px] text-slate-500 truncate leading-snug" title={t.description}>
                               {t.description}
                             </p>
                           )}
                         </div>
 
                         {/* Card Footer: Badges, PIC, Actions */}
-                        <div className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+                        <div className="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
                           {/* Left: Avatar & Tag */}
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span
-                              className="grid h-6 w-6 place-items-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-700 border border-slate-200"
+                              className="grid h-5 w-5 place-items-center rounded-full bg-slate-100 text-[9px] font-bold text-slate-700 border border-slate-200"
                               title={`PIC: ${t.pic}`}
                             >
                               {avatarLetter}
@@ -255,8 +258,8 @@ export function ScmKanbanBoard({
                           </div>
                         </div>
 
-                        {/* Hover Quick-Move Arrows */}
-                        <div className="mt-2 pt-1 border-t border-slate-50 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity">
+                        {/* Hover Quick-Move Arrows — menimpa footer saat hover agar tidak memakan tinggi kartu */}
+                        <div className="absolute inset-x-0 bottom-0 rounded-b-xl border-t border-slate-100 bg-white px-2.5 py-1 flex items-center justify-between opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-opacity">
                           {prev ? (
                             <button
                               onClick={(e) => {
