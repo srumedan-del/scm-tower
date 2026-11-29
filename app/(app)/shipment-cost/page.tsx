@@ -1,6 +1,7 @@
 import { wibToday } from '@/lib/wib-time'
 import { getShipmentCosts, getShipmentCostAvailableMonths, getPodReturnSummary } from './actions'
 import { COST_LIST_STATUS } from './utils'
+import { getMonthlyTkbmCosts } from './tkbm-actions'
 import ShipmentCostClient from './ShipmentCostClient'
 import Link from 'next/link'
 
@@ -19,9 +20,10 @@ export default async function ShipmentCostPage({
     : (availableMonths[0] ?? currentMonthStr)
 
   const selectedMonth = sp.month ?? defaultMonth
-  const [rows, podReturn] = await Promise.all([
+  const [rows, podReturn, tkbm] = await Promise.all([
     getShipmentCosts({ status: COST_LIST_STATUS, month: selectedMonth }),
     getPodReturnSummary(selectedMonth).catch(() => []),
+    getMonthlyTkbmCosts(selectedMonth),
   ])
 
   return (
@@ -49,6 +51,7 @@ export default async function ShipmentCostPage({
         defaultMonth={defaultMonth}
         selectedMonth={selectedMonth}
         podReturn={podReturn}
+        tkbm={tkbm}
       />
     </div>
   )

@@ -1,5 +1,6 @@
 import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { getShipmentCosts } from '@/app/(app)/shipment-cost/actions'
+import { getMonthlyTkbmCosts } from '@/app/(app)/shipment-cost/tkbm-actions'
 import { COST_LIST_STATUS, matchesCostSearch } from '@/app/(app)/shipment-cost/utils'
 import { buildShipmentCostWorkbook, periodLabel } from '@/lib/shipment-cost-excel'
 
@@ -11,7 +12,8 @@ export async function GET(request: Request) {
   const search = params.get('q') ?? ''
 
   const rows = (await getShipmentCosts({ status: COST_LIST_STATUS, month })).filter((r) => matchesCostSearch(r, search))
-  const buffer = await buildShipmentCostWorkbook(rows, month)
+  const tkbm = await getMonthlyTkbmCosts(month)
+  const buffer = await buildShipmentCostWorkbook(rows, month, tkbm)
   const filename = `Realisasi Biaya Kirim SCM Medan DK & LK - ${periodLabel(month)}.xlsx`
   return new Response(new Uint8Array(buffer), {
     headers: {

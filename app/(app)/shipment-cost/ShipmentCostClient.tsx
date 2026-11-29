@@ -6,6 +6,8 @@ import ShipmentCostInputPanel from '@/components/shipment/ShipmentCostInputPanel
 import ReceiptConfirmDialog from '@/components/shipment/ReceiptConfirmDialog'
 import ExternalCostDialog from '@/components/shipment/ExternalCostDialog'
 import PendingVendorCostDialog, { type PendingScope } from '@/components/shipment/PendingVendorCostDialog'
+import MonthlyTkbmDialog from '@/components/shipment/MonthlyTkbmDialog'
+import type { MonthlyTkbmCost } from './tkbm-actions'
 import MonthFilter from '@/components/shared/MonthFilter'
 import { getShipmentCostRow, type PodReturnItem, type PodReturnVendorSummary, type ShipmentCostRow } from './actions'
 import { computeCostSummary, externalRowsWithoutCost, matchesCostSearch } from './utils'
@@ -24,6 +26,7 @@ type Props = {
   defaultMonth: string
   selectedMonth: string
   podReturn: PodReturnVendorSummary[]
+  tkbm: MonthlyTkbmCost[]
 }
 
 export default function ShipmentCostTable({
@@ -32,11 +35,16 @@ export default function ShipmentCostTable({
   defaultMonth,
   selectedMonth,
   podReturn,
+  tkbm: initialTkbm,
 }: Props) {
   const router = useRouter()
   const [rows, setRows] = useState<ShipmentCostRow[]>(initialRows)
   // Setelah simpan, router.refresh() membawa data baru (biaya trip bisa pindah ke PSS lain di trip yang sama).
   useEffect(() => { setRows(initialRows) }, [initialRows])
+  const [tkbm, setTkbm] = useState<MonthlyTkbmCost[]>(initialTkbm)
+  useEffect(() => { setTkbm(initialTkbm) }, [initialTkbm])
+  const [tkbmOpen, setTkbmOpen] = useState(false)
+  const tkbmTotal = tkbm.reduce((sum, e) => sum + e.amount, 0)
   const [subMenu, setSubMenu] = useState<'maintain' | 'analysis'>('maintain')
   const [activeRow, setActiveRow] = useState<ShipmentCostRow | null>(null)
   const [selectedVendor, setSelectedVendor] = useState<string | null>(null)
@@ -116,6 +124,16 @@ export default function ShipmentCostTable({
             closeCostPanel()
             router.refresh()
           }}
+        />
+      )}
+
+      {tkbmOpen && (
+        <MonthlyTkbmDialog
+          month={selectedMonth}
+          entries={tkbm}
+          pssOptions={rows.filter((r) => r.pss_no).map((r) => ({ pss_no: r.pss_no!, customer_name: r.customer_name }))}
+          onChanged={setTkbm}
+          onClose={() => setTkbmOpen(false)}
         />
       )}
 
@@ -228,9 +246,10 @@ export default function ShipmentCostTable({
 
       {/* ── Submenu 1: Maintain Biaya ── */}
       {/* Ringkasan satu baris: label · nilai · jumlah shipment */}
-      <section aria-label="Ringkasan biaya" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {/* TKBM bulanan (input manual, tanpa/dengan PSS) masuk Total biaya sebagai kartu sendiri. */}
+      <section aria-label="Ringkasan biaya" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {[
-          { label: 'Total biaya', value: summary.totalBiaya, note: `${summary.totalShipment} shipment`, strong: true },
+          { label: 'Total biaya', value: summary.totalBiaya + tkbmTotal, note: `${summary.totalShipment} shipment`, strong: true },
           ...(['Internal', 'Trucking', 'Retail'] as const).map(model => {
             const modelRows = filteredRows.filter(row => (row.cost_model ?? 'Internal') === model)
             return { label: model, value: modelRows.reduce((sum, row) => sum + (row.total_biaya ?? 0), 0), note: `${modelRows.length} shipment`, strong: false }
@@ -242,6 +261,16 @@ export default function ShipmentCostTable({
             <span className={`ml-auto text-xs ${card.strong ? 'text-slate-300' : 'text-slate-500'}`}>{card.note}</span>
           </div>
         ))}
+        <button
+          type="button"
+          onClick={() => setTkbmOpen(true)}
+          className="flex items-baseline gap-2 whitespace-nowrap rounded-xl border border-dashed border-indigo-300 bg-white px-3.5 py-2.5 text-left transition-colors hover:border-indigo-400 hover:bg-indigo-50/60"
+          title="Kelola biaya TKBM/SPSI bulanan (input manual, dengan atau tanpa PSS)"
+        >
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">TKBM bulanan</span>
+          <span className="font-mono text-base font-bold text-slate-900">{rp(tkbmTotal)}</span>
+          <span className="ml-auto text-xs font-semibold text-indigo-600">{tkbm.length ? `${tkbm.length} entri · kelola` : '+ Input'}</span>
+        </button>
       </section>
 
       {subMenu === 'maintain' && (

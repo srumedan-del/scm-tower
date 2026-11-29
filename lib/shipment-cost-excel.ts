@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import type { ShipmentCostRow } from '@/app/(app)/shipment-cost/actions'
+import type { MonthlyTkbmCost } from '@/app/(app)/shipment-cost/tkbm-actions'
 import { isCrossdocking } from '@/app/(app)/shipment-cost/utils'
 
 const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -54,8 +55,8 @@ const COLUMNS: { header: string; width: number; money?: boolean }[] = [
 const COL = (header: string) => COLUMNS.findIndex((c) => c.header === header) + 1
 const letter = (n: number) => String.fromCharCode(64 + n)
 
-/** Buat file .xlsx rekap biaya kirim bulanan (detail per PSS + rekap vendor/DK-LK). */
-export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: string): Promise<Buffer> {
+/** Buat file .xlsx rekap biaya kirim bulanan (detail per PSS + TKBM bulanan + rekap vendor/DK-LK). */
+export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: string, tkbm: MonthlyTkbmCost[] = []): Promise<Buffer> {
   const wb = new ExcelJS.Workbook()
   wb.creator = 'SCM Tower'
   wb.calcProperties.fullCalcOnLoad = true
@@ -145,6 +146,51 @@ export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: 
   addDetail('Sumut & Aceh', 'Realisasi biaya kirim SCM Medan DK & LK Sumatera Utara - Nangroe Aceh Darussalam', sorted.filter((r) => !isCrossdocking(r)))
   addDetail('Crossdocking', 'Realisasi biaya kirim Crossdocking SCM Medan - Riau & Sumatera Barat', sorted.filter(isCrossdocking))
 
+  // ── TKBM bulanan: biaya TKBM/SPSI flat per bulan, input manual (dengan/tanpa PSS) ──
+  const tkbmSorted = [...tkbm].sort((a, b) => a.period.localeCompare(b.period) || a.customer_name.localeCompare(b.customer_name))
+  const tkbmTotal = tkbmSorted.reduce((s, e) => s + e.amount, 0)
+  {
+    const ws = wb.addWorksheet('TKBM Bulanan', { views: [{ showGridLines: false, state: 'frozen', ySplit: 5 }] })
+    const cols = [
+      { header: 'Bulan', width: 16 }, { header: 'Customer Name', width: 44 }, { header: 'PSS', width: 18 },
+      { header: 'No. Invoice / Kwitansi', width: 26 }, { header: 'Tanggal Bayar', width: 14 }, { header: 'Nominal', width: 15 }, { header: 'Catatan', width: 40 },
+    ]
+    ws.columns = cols.map((c) => ({ width: c.width }))
+    ws.getCell('A1').value = 'Realisasi biaya TKBM / SPSI bulanan SCM Medan'
+    ws.getCell('A2').value = `Periode : ${period}`
+    for (const a of ['A1', 'A2']) ws.getCell(a).font = { bold: true, size: 11 }
+    const head = ws.getRow(4)
+    cols.forEach((c, i) => {
+      const cell = head.getCell(i + 1)
+      cell.value = c.header
+      cell.font = { bold: true }
+      cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
+      cell.border = BORDER
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } }
+    })
+    const first = 6
+    tkbmSorted.forEach((e, i) => {
+      const row = ws.getRow(first + i)
+      row.values = [periodLabel(e.period.slice(0, 7)), e.customer_name, e.pss_no ?? 'Tanpa PSS', e.invoice_no ?? '', toDate(e.payment_date), e.amount, e.notes ?? '']
+      for (let c = 1; c <= cols.length; c++) row.getCell(c).border = BORDER
+      row.getCell(5).numFmt = 'dd/mm/yyyy'
+      row.getCell(6).numFmt = NUM
+    })
+    const last = first + Math.max(tkbmSorted.length, 1) - 1
+    const tot = ws.getRow(5)
+    tot.getCell(1).value = tkbmSorted.length
+    tot.getCell(1).numFmt = '0" entri"'
+    tot.getCell(2).value = `TOTAL ${period.toUpperCase()}`
+    tot.getCell(6).value = { formula: `SUM(F${first}:F${last})`, result: tkbmTotal }
+    tot.getCell(6).numFmt = NUM
+    for (let c = 1; c <= cols.length; c++) {
+      const cell = tot.getCell(c)
+      cell.font = { bold: true }
+      cell.border = BORDER
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TOTAL_FILL } }
+    }
+  }
+
   // ── Sheet 2: rekap ──
   const rk = wb.addWorksheet('Rekap', { views: [{ showGridLines: false }] })
   rk.columns = [{ width: 38 }, { width: 12 }, { width: 18 }]
@@ -200,6 +246,35 @@ export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: 
       m.get(k)!.push(r)
     }
     return m
+  }
+  // Total keseluruhan: biaya kirim per PSS + TKBM bulanan.
+  {
+    rk.getCell(`A${at}`).value = 'Total Biaya'
+    rk.getCell(`A${at}`).font = { bold: true }
+    at++
+    const lines: [string, number | string, number][] = [
+      ['Biaya kirim per PSS', sorted.length, sumBy(sorted)],
+      ['TKBM bulanan', tkbmSorted.length, tkbmTotal],
+    ]
+    const start = at
+    for (const [name, count, value] of lines) {
+      rk.getRow(at).values = [name, count, value]
+      at++
+    }
+    rk.getRow(at).values = ['TOTAL']
+    rk.getRow(at).getCell(3).value = { formula: `SUM(C${start}:C${at - 1})`, result: sumBy(sorted) + tkbmTotal }
+    for (let r = start; r <= at; r++) {
+      for (let c = 1; c <= 3; c++) {
+        const cell = rk.getRow(r).getCell(c)
+        cell.border = BORDER
+        if (c === 3) cell.numFmt = NUM
+        if (r === at) {
+          cell.font = { bold: true }
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: TOTAL_FILL } }
+        }
+      }
+    }
+    at += 2
   }
   section('Per Wilayah', group((r) => (isCrossdocking(r) ? 'CROSSDOCKING (RIAU & SUMATERA BARAT)' : 'SUMATERA UTARA & ACEH')))
   section('Per Model (Internal / Eksternal)', group((r) => (r.cost_model === 'Internal' ? 'INTERNAL' : (r.cost_model ?? 'EKSTERNAL').toUpperCase())))
