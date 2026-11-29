@@ -1,6 +1,6 @@
 import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { getShipmentCosts } from '@/app/(app)/shipment-cost/actions'
-import { matchesCostSearch } from '@/app/(app)/shipment-cost/utils'
+import { COST_LIST_STATUS, matchesCostSearch } from '@/app/(app)/shipment-cost/utils'
 import { buildShipmentCostWorkbook, periodLabel } from '@/lib/shipment-cost-excel'
 
 /** Rekap realisasi biaya kirim bulanan (.xlsx); dibuat di server agar browser tidak memuat exceljs. */
@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const month = params.get('month') || 'all'
   const search = params.get('q') ?? ''
 
-  const rows = (await getShipmentCosts({ status: 'Delivered', month })).filter((r) => matchesCostSearch(r, search))
+  const rows = (await getShipmentCosts({ status: COST_LIST_STATUS, month })).filter((r) => matchesCostSearch(r, search))
   const buffer = await buildShipmentCostWorkbook(rows, month)
   const filename = `Realisasi Biaya Kirim SCM Medan DK & LK - ${periodLabel(month)}.xlsx`
   return new Response(new Uint8Array(buffer), {

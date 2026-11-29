@@ -1,5 +1,6 @@
 import { wibToday } from '@/lib/wib-time'
 import { getShipmentCosts, getShipmentCostAvailableMonths, getPodReturnSummary } from './actions'
+import { COST_LIST_STATUS } from './utils'
 import ShipmentCostClient from './ShipmentCostClient'
 import Link from 'next/link'
 
@@ -19,7 +20,7 @@ export default async function ShipmentCostPage({
 
   const selectedMonth = sp.month ?? defaultMonth
   const [rows, podReturn] = await Promise.all([
-    getShipmentCosts({ status: 'Delivered', month: selectedMonth }),
+    getShipmentCosts({ status: COST_LIST_STATUS, month: selectedMonth }),
     getPodReturnSummary(selectedMonth).catch(() => []),
   ])
 
@@ -29,7 +30,7 @@ export default async function ShipmentCostPage({
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Shipment Cost</h1>
           <p className="text-xs text-slate-500 mt-1">
-            Realisasi biaya operasional dan sewa pengiriman untuk shipment berstatus <strong>Delivered</strong>
+            Realisasi biaya operasional dan sewa pengiriman untuk shipment berstatus <strong>Delivered</strong>, plus kiriman vendor eksternal yang masih <strong>In Transit</strong>
           </p>
         </div>
         <div className="flex items-center gap-3">

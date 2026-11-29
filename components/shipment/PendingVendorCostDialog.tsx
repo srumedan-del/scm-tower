@@ -82,7 +82,7 @@ export default function PendingVendorCostDialog({
       <DialogHeader
         icon={ReceiptText}
         title="Biaya vendor belum diinput"
-        subtitle="Shipment Delivered vendor eksternal (Trucking & Retail) tanpa biaya. Klik baris untuk mengisi biaya di form Input Biaya."
+        subtitle="Shipment vendor eksternal (Trucking & Retail), Delivered atau masih In Transit, tanpa biaya. Klik baris untuk mengisi biaya di form Input Biaya."
       />
       <div className={dialogBodyClass}>
         <div className="flex flex-wrap items-center gap-2">
@@ -129,7 +129,7 @@ export default function PendingVendorCostDialog({
                 <th className={th}>Model</th>
                 <th className={th}>Tgl Kirim</th>
                 <th className={th}>Tgl Delivered</th>
-                <th className={`${th} text-right`} title="Hari kerja sejak Delivered (Sabtu & Minggu tidak dihitung)">Tertunda</th>
+                <th className={`${th} text-right`} title="Hari kerja sejak Delivered, atau sejak kirim bila masih In Transit (Sabtu & Minggu tidak dihitung)">Tertunda</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -176,7 +176,7 @@ export default function PendingVendorCostDialog({
           </table>
         </div>
         <p className="text-xs text-slate-500">
-          Tertunda = hari kerja sejak tanggal Delivered (Sabtu &amp; Minggu tidak dihitung). Trip multi-drop yang biayanya sudah diisi di PSS lain tidak ditampilkan.
+          Tertunda = hari kerja sejak tanggal Delivered, atau tanggal kirim bila masih In Transit (Sabtu &amp; Minggu tidak dihitung). Trip multi-drop yang biayanya sudah diisi di PSS lain tidak ditampilkan.
         </p>
       </div>
       <div className={dialogFooterClass}>

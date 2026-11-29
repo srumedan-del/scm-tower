@@ -1,5 +1,11 @@
 import type { ShipmentCostRow } from './actions'
 
+/**
+ * Status khusus daftar Shipment Cost: Delivered, plus shipment vendor eksternal (Trucking/Retail)
+ * yang masih In Transit, karena barang sudah diserahkan ke vendor dan biayanya sudah timbul.
+ */
+export const COST_LIST_STATUS = 'cost_list'
+
 export type CostSummary = {
   totalShipment: number
   totalBiaya: number

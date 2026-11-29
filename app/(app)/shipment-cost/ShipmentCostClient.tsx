@@ -11,7 +11,7 @@ import { getShipmentCostRow, type PodReturnItem, type PodReturnVendorSummary, ty
 import { computeCostSummary, externalRowsWithoutCost, matchesCostSearch } from './utils'
 import { displayVendorName } from '@/lib/vendor-display'
 import { Tabs } from '@/components/ui/Tabs'
-import { Search, X, CheckCircle2, DollarSign, Wallet, FileText, BarChart3, ChevronRight, Download, Phone, ReceiptText } from 'lucide-react'
+import { Search, X, CheckCircle2, DollarSign, Wallet, FileText, BarChart3, ChevronRight, Download, Phone, ReceiptText, Truck } from 'lucide-react'
 
 function rp(value: number | null | undefined) {
   if (!value) return '-'
@@ -355,10 +355,17 @@ export default function ShipmentCostTable({
 
                       {/* Status */}
                       <td className="px-4 py-3.5 text-center whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[13px] font-bold text-emerald-700 border border-emerald-200/60">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          {row.status}
-                        </span>
+                        {row.status === 'Delivered' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[13px] font-bold text-emerald-700 border border-emerald-200/60">
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {row.status}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[13px] font-bold text-sky-700 border border-sky-200/60">
+                            <Truck className="h-3.5 w-3.5" />
+                            {row.status}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   )
@@ -370,7 +377,7 @@ export default function ShipmentCostTable({
                       {search ? (
                         <div>Tidak ada shipment yang cocok dengan pencarian &quot;{search}&quot;.</div>
                       ) : (
-                        <div>Tidak ada data shipment berstatus Delivered untuk periode ini.</div>
+                        <div>Tidak ada shipment Delivered atau kiriman vendor In Transit untuk periode ini.</div>
                       )}
                     </td>
                   </tr>

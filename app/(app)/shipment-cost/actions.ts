@@ -6,6 +6,7 @@ import { TRIP_COST_FIELDS, pickTripCostAnchor } from '@/lib/trip-cost'
 import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { jakartaToday, workingDaysSince } from '@/lib/sla'
 import { displayVendorName } from '@/lib/vendor-display'
+import { COST_LIST_STATUS } from './utils'
 
 export type ShipmentCostRow = {
   id: number
@@ -136,6 +137,7 @@ export async function getShipmentCostTripItems(tripId: string): Promise<TripSibl
 }
 
 export async function getShipmentCosts(filters?: {
+  /** Status shipment, 'all', atau COST_LIST_STATUS. Default Delivered. */
   status?: string
   cost_model?: string
   dk_lk?: string
@@ -171,7 +173,9 @@ export async function getShipmentCosts(filters?: {
 
   // Default menu Shipment Cost hanya menampilkan yang berstatus Delivered
   const targetStatus = filters?.status ?? 'Delivered'
-  if (targetStatus !== 'all') {
+  if (targetStatus === COST_LIST_STATUS) {
+    q = q.in('status', ['Delivered', 'In Transit'])
+  } else if (targetStatus !== 'all') {
     q = q.eq('status', targetStatus)
   }
 
@@ -251,7 +255,7 @@ export async function getShipmentCosts(filters?: {
   // Transporter type is authoritative for legacy rows whose cost_model was
   // saved before the current Internal/External transporter flow existed. The
   // trip vendor is the fallback when the legacy view has no transporter join.
-  return rows.map(row => {
+  const mapped = rows.map(row => {
     const tripVendor = tripVendorByNo.get(row.trip_id)
     const notesVendor = row.notes?.match(/(?:^|\|\s*)Vendor:\s*([^|]+)/i)?.[1]?.trim() ?? null
     const notesVehicleType = row.notes?.match(/(?:^|\|\s*)Tipe:\s*([^|]+)/i)?.[1]?.trim() ?? null
@@ -274,6 +278,10 @@ export async function getShipmentCosts(filters?: {
       tkbm_included: tkbmIncludedNames.has(normalizeRateText(transporterName)),
     }
   }) as ShipmentCostRow[]
+  // In Transit hanya untuk vendor eksternal; Internal baru dihitung setelah Delivered.
+  return targetStatus === COST_LIST_STATUS
+    ? mapped.filter(row => row.status === 'Delivered' || row.cost_model !== 'Internal')
+    : mapped
 }
 
 function normalizeRateText(value: unknown) {
@@ -798,12 +806,12 @@ export async function saveExternalVendorCosts(items: ExternalCostInput[]) {
 }
 
 /**
- * Semua shipment Delivered vendor eksternal (Trucking/Retail) yang belum punya biaya, lintas bulan.
+ * Semua shipment vendor eksternal (Delivered atau masih In Transit) (Trucking/Retail) yang belum punya biaya, lintas bulan.
  * Trip yang biayanya sudah diisi di PSS lain dianggap lengkap (sama dengan aturan modal Export Excel).
  */
 export async function getPendingExternalCosts(): Promise<ShipmentCostRow[]> {
   await requireAuthenticatedUser()
-  const rows = (await getShipmentCosts({ status: 'Delivered', month: 'all', missing_cost: true, limit: 3000 }))
+  const rows = (await getShipmentCosts({ status: COST_LIST_STATUS, month: 'all', missing_cost: true, limit: 3000 }))
     .filter(row => row.cost_model !== 'Internal')
   const tripIds = [...new Set(rows.map(row => row.trip_id).filter(Boolean))] as string[]
   const costedTrips = new Set<string>()
