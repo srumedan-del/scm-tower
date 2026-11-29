@@ -179,7 +179,9 @@ export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: 
   for (const a of ['A1', 'A2']) rk.getCell(a).font = { bold: true, size: 11 }
 
   let at = 4
-  const section = (title: string, groups: Map<string, ShipmentCostRow[]>) => {
+  // tkbmKey: kategori tempat TKBM bulanan dijumlahkan, agar TOTAL tiap bagian = biaya PSS + TKBM.
+  // TKBM tidak menambah jumlah shipment.
+  const section = (title: string, groups: Map<string, ShipmentCostRow[]>, tkbmKey: (e: MonthlyTkbmCost) => string) => {
     rk.getCell(`A${at}`).value = title
     rk.getCell(`A${at}`).font = { bold: true }
     at++
@@ -194,13 +196,21 @@ export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: 
     })
     at++
     const start = at
-    const entries = [...groups.entries()].sort((a, b) => sumBy(b[1]) - sumBy(a[1]))
-    for (const [name, list] of entries) {
-      rk.getRow(at).values = [name, list.length, sumBy(list)]
+    const lines = new Map<string, { name: string; count: number; total: number }>()
+    const norm = (v: string) => v.trim().toUpperCase()
+    for (const [name, list] of groups) lines.set(norm(name), { name, count: list.length, total: sumBy(list) })
+    for (const e of tkbmSorted) {
+      const name = tkbmKey(e)
+      const line = lines.get(norm(name)) ?? { name, count: 0, total: 0 }
+      line.total += e.amount
+      lines.set(norm(name), line)
+    }
+    for (const line of [...lines.values()].sort((a, b) => b.total - a.total)) {
+      rk.getRow(at).values = [line.name, line.count, line.total]
       at++
     }
     const tot = rk.getRow(at)
-    const tb = sumBy(sorted)
+    const tb = sumBy(sorted) + tkbmTotal
     tot.values = ['TOTAL']
     tot.getCell(2).value = { formula: `SUM(B${start}:B${at - 1})`, result: sorted.length }
     tot.getCell(3).value = { formula: `SUM(C${start}:C${at - 1})`, result: tb }
@@ -256,11 +266,11 @@ export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: 
     }
     at += 2
   }
-  section('Per Wilayah', group((r) => (isCrossdocking(r) ? 'CROSSDOCKING (RIAU & SUMATERA BARAT)' : 'SUMATERA UTARA & ACEH')))
-  section('Per Model (Internal / Eksternal)', group((r) => (r.cost_model === 'Internal' ? 'INTERNAL' : (r.cost_model ?? 'EKSTERNAL').toUpperCase())))
-  section('Per Vendor / Ekspedisi', group(vendorOf))
-  section('Per DK / LK', group((r) => r.dk_lk ?? '-'))
-  section('Per Customer', group((r) => r.customer_name ?? '-'))
+  section('Per Wilayah', group((r) => (isCrossdocking(r) ? 'CROSSDOCKING (RIAU & SUMATERA BARAT)' : 'SUMATERA UTARA & ACEH')), () => 'SUMATERA UTARA & ACEH')
+  section('Per Model (Internal / Eksternal)', group((r) => (r.cost_model === 'Internal' ? 'INTERNAL' : (r.cost_model ?? 'EKSTERNAL').toUpperCase())), () => 'TKBM BULANAN')
+  section('Per Vendor / Ekspedisi', group(vendorOf), () => 'TKBM BULANAN')
+  section('Per DK / LK', group((r) => r.dk_lk ?? '-'), () => 'TKBM BULANAN')
+  section('Per Customer', group((r) => r.customer_name ?? '-'), (e) => e.customer_name)
 
   // Komponen biaya internal.
   rk.getCell(`A${at}`).value = 'Komponen Biaya Internal'
