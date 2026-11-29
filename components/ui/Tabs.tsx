@@ -23,7 +23,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: {
 }) {
   const indicatorId = useId()
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-border">
+    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border">
       {items.map(item => {
         const active = item.value === value
         const Icon = item.icon
@@ -50,7 +50,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: {
             {active && (
               <motion.span
                 layoutId={indicatorId}
-                className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-gold-500"
+                className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-gold-500"
                 transition={{ type: 'spring', stiffness: 480, damping: 38 }}
               />
             )}

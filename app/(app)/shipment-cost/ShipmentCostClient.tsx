@@ -166,7 +166,7 @@ export default function ShipmentCostTable({
       )}
 
       {/* ── Toolbar: Submenu Tabs & Month Filter ── */}
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+      <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-end 2xl:justify-between">
         <div className="shrink-0">
         <Tabs
           label="Shipment Cost Submenu"
@@ -179,7 +179,7 @@ export default function ShipmentCostTable({
         />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+        <div className="flex flex-wrap items-center gap-2 2xl:justify-end">
           {/* Search Box */}
           <div className="relative min-w-[12rem] flex-1 sm:flex-none">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -249,7 +249,7 @@ export default function ShipmentCostTable({
       {/* ── Submenu 1: Maintain Biaya ── */}
       {/* Ringkasan satu baris: label · nilai · jumlah shipment */}
       {/* TKBM bulanan (input manual, tanpa/dengan PSS) masuk Total biaya sebagai kartu sendiri. */}
-      <section aria-label="Ringkasan biaya" className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+      <section aria-label="Ringkasan biaya" className="grid grid-cols-2 gap-2 md:grid-cols-3 2xl:grid-cols-5">
         {[
           { label: 'Total biaya', value: summary.totalBiaya + tkbmTotal, note: `${summary.totalShipment} shipment`, strong: true },
           ...(['Internal', 'Trucking', 'Retail'] as const).map(model => {
