@@ -9,6 +9,7 @@ import { SkeletonRows } from '@/components/ui/LoadingStates'
 import { confirmAction, notify, showSuccess } from '@/lib/feedback'
 import { jakartaToday } from '@/lib/sla'
 import { opnameDateParts, type OpnamePeriod } from '@/lib/stock-opname'
+import { SignedPdfCell } from './SignedPdfCell'
 import {
   createOpnameFromRows, createOpnameFromSnapshot, deleteOpnameSession, getLatestSirupSnapshot, getOpnameSettings, listOpnameSessions, saveOpnameSettings,
   type OpnameSession, type OpnameSettings, type SirupSnapshot,
@@ -55,7 +56,7 @@ export function OpnameList({ period }: { period: OpnamePeriod }) {
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
       <div className="overflow-auto rounded-2xl border border-slate-200 bg-white">
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="w-full min-w-[960px] text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-left">
             <tr>
               <th className="px-4 py-3 font-semibold uppercase tracking-wider">Tanggal opname</th>
@@ -64,13 +65,14 @@ export function OpnameList({ period }: { period: OpnamePeriod }) {
               <th className="px-4 py-3 text-right font-semibold uppercase tracking-wider">Sudah dihitung</th>
               <th className="px-4 py-3 text-right font-semibold uppercase tracking-wider">Selisih</th>
               <th className="px-4 py-3 text-center font-semibold uppercase tracking-wider">Status</th>
+              <th className="px-4 py-3 text-center font-semibold uppercase tracking-wider">BA bertanda tangan</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {loading && !sessions.length && <SkeletonRows cols={7} rows={3} />}
+            {loading && !sessions.length && <SkeletonRows cols={8} rows={3} />}
             {!loading && !sessions.length && !error && (
-              <tr><td colSpan={7} className="px-4 py-12 text-center text-slate-500">
+              <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                 Belum ada sesi opname {period.toLowerCase()}. Tekan <b>Buat Opname</b> untuk membuat sesi dari snapshot stok SIRUP atau file Export Excel.
               </td></tr>
             )}
@@ -87,6 +89,9 @@ export function OpnameList({ period }: { period: OpnamePeriod }) {
                   <td className={`px-4 py-3 text-right font-mono font-semibold ${session.diff_count ? 'text-red-700' : 'text-slate-500'}`}>{session.diff_count ?? 0}</td>
                   <td className="px-4 py-3 text-center">
                     <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[session.status] ?? STATUS_STYLE.Draft}`}>{session.status}</span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <SignedPdfCell session={session} onChanged={load} />
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex justify-end gap-1.5">

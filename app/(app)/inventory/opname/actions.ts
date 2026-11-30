@@ -13,6 +13,10 @@ export type OpnameSession = {
   pic: string | null
   status: typeof SESSION_STATUSES[number]
   notes: string | null
+  /** PDF berita acara yang sudah ditandatangani lengkap (storage pod-documents). */
+  signed_pdf_path?: string | null
+  signed_pdf_uploaded_at?: string | null
+  signed_pdf_uploaded_by?: string | null
   created_by: string | null
   created_at: string
   updated_at: string
@@ -228,6 +232,8 @@ export async function updateOpnameSession(id: number, patch: { status?: OpnameSe
 
 export async function deleteOpnameSession(id: number) {
   await requireAuthenticatedUser()
+  const { data: session } = await supabaseAdmin.from('stock_opname_session').select('signed_pdf_path').eq('id', id).maybeSingle()
+  if (session?.signed_pdf_path) await supabaseAdmin.storage.from('pod-documents').remove([session.signed_pdf_path])
   const { error } = await supabaseAdmin.from('stock_opname_session').delete().eq('id', id)
   if (error) throw new Error(explain(error))
 }
@@ -246,3 +252,60 @@ export async function saveOpnameSettings(settings: OpnameSettings) {
   if (error) throw new Error(explain(error))
 }
 
+
+// ─── PDF berita acara yang sudah ditandatangani lengkap ──────────────────────
+const SIGNED_PDF_BUCKET = 'pod-documents'
+const signedPdfFolder = (sessionId: number) => `opname/${sessionId}/`
+
+/**
+ * URL upload sekali pakai untuk PDF bertanda tangan. File diunggah langsung dari browser ke storage
+ * (tidak lewat server action yang dibatasi ukuran body), lalu dicatat lewat confirmSignedPdf.
+ */
+export async function createSignedPdfUpload(sessionId: number) {
+  await requireAuthenticatedUser()
+  const { data: session, error } = await supabaseAdmin.from('stock_opname_session').select('id, period, opname_date').eq('id', sessionId).maybeSingle()
+  if (error) throw new Error(explain(error))
+  if (!session) throw new Error('Sesi opname tidak ditemukan')
+  const path = `${signedPdfFolder(session.id)}BA-Stock-Opname-${session.period}-${session.opname_date}-${Date.now()}.pdf`
+  const { data, error: uploadError } = await supabaseAdmin.storage.from(SIGNED_PDF_BUCKET).createSignedUploadUrl(path)
+  if (uploadError || !data) throw new Error(uploadError?.message ?? 'Gagal menyiapkan upload')
+  return { bucket: SIGNED_PDF_BUCKET, path: data.path, token: data.token }
+}
+
+export async function confirmSignedPdf(sessionId: number, path: string) {
+  const user = await requireAuthenticatedUser()
+  if (!path.startsWith(signedPdfFolder(sessionId)) || !path.endsWith('.pdf') || path.includes('..')) throw new Error('Lokasi file tidak valid')
+  const fileName = path.slice(signedPdfFolder(sessionId).length)
+  const { data: files, error: listError } = await supabaseAdmin.storage.from(SIGNED_PDF_BUCKET).list(signedPdfFolder(sessionId).slice(0, -1), { search: fileName })
+  if (listError) throw new Error(listError.message)
+  if (!files?.some(file => file.name === fileName)) throw new Error('File PDF belum terunggah')
+
+  const { data: session, error } = await supabaseAdmin.from('stock_opname_session').select('signed_pdf_path').eq('id', sessionId).maybeSingle()
+  if (error) throw new Error(explain(error))
+  const { error: updateError } = await supabaseAdmin.from('stock_opname_session').update({
+    signed_pdf_path: path, signed_pdf_uploaded_at: new Date().toISOString(), signed_pdf_uploaded_by: user.email ?? null,
+  }).eq('id', sessionId)
+  if (updateError) throw new Error(explain(updateError))
+  // File lama diganti: hapus dari storage.
+  if (session?.signed_pdf_path && session.signed_pdf_path !== path) await supabaseAdmin.storage.from(SIGNED_PDF_BUCKET).remove([session.signed_pdf_path])
+}
+
+export async function getSignedPdfUrl(sessionId: number) {
+  await requireAuthenticatedUser()
+  const { data: session, error } = await supabaseAdmin.from('stock_opname_session').select('signed_pdf_path').eq('id', sessionId).maybeSingle()
+  if (error) throw new Error(explain(error))
+  if (!session?.signed_pdf_path) return null
+  const { data, error: urlError } = await supabaseAdmin.storage.from(SIGNED_PDF_BUCKET).createSignedUrl(session.signed_pdf_path, 60 * 60)
+  if (urlError) throw new Error(urlError.message)
+  return data.signedUrl
+}
+
+export async function removeSignedPdf(sessionId: number) {
+  await requireAuthenticatedUser()
+  const { data: session, error } = await supabaseAdmin.from('stock_opname_session').select('signed_pdf_path').eq('id', sessionId).maybeSingle()
+  if (error) throw new Error(explain(error))
+  if (!session?.signed_pdf_path) return
+  await supabaseAdmin.storage.from(SIGNED_PDF_BUCKET).remove([session.signed_pdf_path])
+  const { error: updateError } = await supabaseAdmin.from('stock_opname_session').update({ signed_pdf_path: null, signed_pdf_uploaded_at: null, signed_pdf_uploaded_by: null }).eq('id', sessionId)
+  if (updateError) throw new Error(explain(updateError))
+}
