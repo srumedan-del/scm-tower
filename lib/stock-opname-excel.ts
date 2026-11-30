@@ -95,7 +95,7 @@ export async function buildOpnameWorkbook(input: {
   } else {
     ws.getCell('A3').value = `PERIODE ${date.upper}`
     ws.getCell('A5').value = `Pada hari ${date.day}, tanggal ${date.long} telah dilaksanakan stock opname di gudang Medan oleh Tim Accounting dan Tim SCM`
-    // Kolom tanda tangan: Dibuat Oleh (A), Diperiksa Oleh (D, E, H, K).
+    // Kolom tanda tangan: A, D, E, H, K (urutan penanda tangan).
     const nameRow = 61 + extra
     ;['A', 'D', 'E', 'H', 'K'].forEach((col, i) => {
       const signer = input.signers[i]
@@ -109,6 +109,10 @@ export async function buildOpnameWorkbook(input: {
 
 // ── Berita acara F-SRU-SCMWHL-37 ─────────────────────────────────────────────
 const BERITA = { first: 9, bottomFirst: 52, bottomLast: 62, lastCol: 18 } as const
+/** Baris label tanda tangan di template berita acara. */
+const SIGN_LABEL_ROW = 55
+/** Label tanda tangan berita acara sesuai urutan penanda tangan (SCM, PJT, FAT, SPC, BOM). */
+export const SIGN_LABELS = ['Dibuat Oleh,', 'Diperiksa Oleh,', 'Diketahui Oleh,', 'Diperiksa Oleh,', 'Diperiksa Oleh,'] as const
 const YELLOW: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } }
 const clone = <T,>(value: T): T => (value == null ? value : JSON.parse(JSON.stringify(value)))
 
@@ -201,14 +205,26 @@ function fillBerita(ws: ExcelJS.Worksheet, input: { opnameDate: string; pic: str
     // Tanpa garis: penutup dan tanda tangan tidak diberi border.
     row.cells.forEach((cell, c) => { const target = ws.getCell(r, c + 1); target.style = { ...(cell.style ?? {}), border: {} }; target.value = cell.value })
   })
-  bottomMerges.forEach(range => {
+  // Template memakai satu label "Diperiksa Oleh," untuk D:M; dipecah per penanda tangan di bawah.
+  bottomMerges.filter(range => range !== `D${SIGN_LABEL_ROW}:M${SIGN_LABEL_ROW}`).forEach(range => {
     const shifted = range.replace(/([A-Z]+)(\d+)/g, (_, col: string, row: string) => `${col}${Number(row) + offset}`)
     ws.mergeCells(shifted)
   })
 
+  // Label per penanda tangan: D (PJT), H (SPC), K (BOM) "Diperiksa Oleh,"; E (FAT) "Diketahui Oleh,".
+  const labelRow = SIGN_LABEL_ROW + offset
+  const labelStyle = clone(ws.getCell(`D${labelRow}`).style)
+  for (const col of ['E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M']) ws.getCell(`${col}${labelRow}`).value = null
+  ;([['D', 'D', SIGN_LABELS[1]], ['E', 'G', SIGN_LABELS[2]], ['H', 'J', SIGN_LABELS[3]], ['K', 'M', SIGN_LABELS[4]]] as const).forEach(([from, to, label]) => {
+    const cell = ws.getCell(`${from}${labelRow}`)
+    cell.value = label
+    cell.style = clone(labelStyle)
+    if (from !== to) ws.mergeCells(`${from}${labelRow}:${to}${labelRow}`)
+  })
+
   ws.getCell('A3').value = `PERIODE ${date.upper}`
   ws.getCell('A5').value = `Pada hari ${date.day}, tanggal ${date.long} telah dilaksanakan stock opname di gudang Medan oleh Tim Accounting dan Tim SCM`
-  // Kolom tanda tangan: Dibuat Oleh (A), Diperiksa Oleh (D, E, H, K).
+  // Kolom tanda tangan (urut SIGN_LABELS): A dibuat, D/H/K diperiksa, E diketahui.
   const nameRow = 61 + offset
   ;['A', 'D', 'E', 'H', 'K'].forEach((col, i) => {
     const signer = input.signers[i]

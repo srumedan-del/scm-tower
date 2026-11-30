@@ -1,7 +1,7 @@
 import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { lineDifference, opnameDateParts } from '@/lib/stock-opname'
-import { beritaEntries } from '@/lib/stock-opname-excel'
+import { beritaEntries, SIGN_LABELS } from '@/lib/stock-opname-excel'
 import { PrintOnLoad } from './PrintOnLoad'
 
 export const dynamic = 'force-dynamic'
@@ -152,7 +152,7 @@ export default async function OpnamePrintPage({ params, searchParams }: Props) {
           <p style={{ marginTop: 12 }}>Demikian berita acara stock opname ini dibuat sebagai bentuk pertanggung jawaban atas pelaksanaan stock opname yang telah di lakukan</p>
           <table className="sign" style={{ marginTop: 16 }}>
             <tbody>
-              <tr><td style={{ width: '20%' }}>Dibuat Oleh,</td><td colSpan={4}>Diperiksa Oleh,</td></tr>
+              <tr>{SIGN_LABELS.map((label, i) => <td key={i} style={{ width: '20%' }}>{label}</td>)}</tr>
               <tr>{Array.from({ length: 5 }, (_, i) => <td key={i} style={{ height: 70 }} />)}</tr>
               <tr>{Array.from({ length: 5 }, (_, i) => <td key={i} style={{ fontWeight: 700, textDecoration: 'underline' }}>{signers[i]?.name ?? ''}</td>)}</tr>
               <tr>{Array.from({ length: 5 }, (_, i) => <td key={i}>{signers[i]?.title ?? ''}</td>)}</tr>
