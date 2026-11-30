@@ -35,7 +35,9 @@ export default async function OpnamePrintPage({ params, searchParams }: Props) {
   return (
     <div className="opname-print">
       <style>{`
-        /* A4 mendatar (297 x 210 mm) untuk semua dokumen; nomor halaman di kanan bawah. */
+        /* A4 mendatar (297 x 210 mm) untuk semua dokumen; nomor halaman di kanan bawah.
+           Aturan size terpisah: browser yang belum mengenal kotak margin (@top-left dst.) tetap memakai landscape. */
+        @page { size: A4 landscape; margin: 10mm 10mm 12mm; }
         @page {
           size: 297mm 210mm;
           margin: 10mm 10mm 12mm;
@@ -63,6 +65,15 @@ export default async function OpnamePrintPage({ params, searchParams }: Props) {
         .opname-print .one-page.monthly td:nth-child(4) { white-space: normal; line-height: 1.15; }
         .opname-print .one-page tbody td { height: ${rowMm.toFixed(2)}mm; }
         @media print { .opname-print .lembar.fit { break-inside: avoid; } }
+        /* Berita acara: dipadatkan agar ±35 baris (lot + total) muat 2 halaman landscape; header tabel berulang. */
+        .opname-print .berita { font-size: 9pt; }
+        .opname-print .berita th, .opname-print .berita td { padding: 1px 4px; line-height: 1.2; white-space: nowrap; }
+        .opname-print .berita th { white-space: normal; }
+        .opname-print .berita td.wrap { white-space: normal; }
+        .opname-print .berita thead { display: table-header-group; }
+        .opname-print .berita tr { break-inside: avoid; }
+        .opname-print .berita-head td { padding: 1px 6px; }
+        .opname-print .berita-end { break-inside: avoid; }
         .opname-print .sign td { text-align: center; padding: 4px; vertical-align: bottom; }
         .opname-print .toolbar { margin-bottom: 12px; display: flex; gap: 8px; }
         .opname-print .toolbar button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #999; background: #fff; cursor: pointer; }
@@ -107,7 +118,7 @@ export default async function OpnamePrintPage({ params, searchParams }: Props) {
         </div>
       ) : (
         <>
-          <table className="head" style={{ marginBottom: 10 }}>
+          <table className="head berita-head" style={{ marginBottom: 4 }}>
             <tbody>
               <tr>
                 <td rowSpan={2} style={{ fontWeight: 700, fontSize: '13pt', textAlign: 'center' }}>SELISIH STOCK OPNAME GUDANG MEDAN<br /><span style={{ fontSize: '11pt' }}>PERIODE {date.upper}</span></td>
@@ -116,9 +127,9 @@ export default async function OpnamePrintPage({ params, searchParams }: Props) {
               <tr><td>No. Revisi : 1 &nbsp;·&nbsp; Tanggal Revisi : 01-Nov-23</td></tr>
             </tbody>
           </table>
-          <p>Pada hari {date.day}, tanggal {date.long} telah dilaksanakan stock opname di gudang Medan oleh Tim Accounting dan Tim SCM</p>
-          <p>Dari hasil stock opname didapatkan hasil sebagai berikut :</p>
-          <table className="sheet">
+          <p style={{ margin: '2px 0' }}>Pada hari {date.day}, tanggal {date.long} telah dilaksanakan stock opname di gudang Medan oleh Tim Accounting dan Tim SCM</p>
+          <p style={{ margin: '2px 0 4px' }}>Dari hasil stock opname didapatkan hasil sebagai berikut :</p>
+          <table className="sheet berita">
             <thead><tr>
               <th>No</th><th>BIN Code</th><th>Kategori Produk</th><th>Nama Item</th><th>No Item</th><th>Lot No</th><th>Expiration Date</th><th>Quantity System</th><th>PIC</th><th>Quantity Fisik</th><th>Selisih</th><th>Penyebab</th><th>Action Plan</th><th>Status</th>
             </tr></thead>
@@ -142,22 +153,24 @@ export default async function OpnamePrintPage({ params, searchParams }: Props) {
                     <td className="c">{entry.no}</td><td>{line.bincode}</td><td>{line.kategori}</td><td>{line.nama_item}</td><td>{line.no_item}</td>
                     <td>{line.lot_no}</td><td className="c">{fmtDate(line.expiration_date)}</td><td className="r">{num(line.qty_system)}</td><td>{session.pic}</td>
                     <td className="r">{num(line.qty_physical)}</td><td className="r">{diff == null ? '' : diff === 0 ? '-' : num(diff)}</td>
-                    <td>{line.penyebab}</td><td>{line.action_plan}</td><td className="c">{line.line_status}</td>
+                    <td className="wrap">{line.penyebab}</td><td className="wrap">{line.action_plan}</td><td className="c">{line.line_status}</td>
                   </tr>
                 )
               })}
-              <tr>{Array.from({ length: 14 }, (_, i) => <td key={i} style={{ height: 18 }} />)}</tr>
+              <tr>{Array.from({ length: 14 }, (_, i) => <td key={i} style={{ height: 14 }} />)}</tr>
             </tbody>
           </table>
-          <p style={{ marginTop: 12 }}>Demikian berita acara stock opname ini dibuat sebagai bentuk pertanggung jawaban atas pelaksanaan stock opname yang telah di lakukan</p>
-          <table className="sign" style={{ marginTop: 16 }}>
+          <div className="berita-end">
+          <p style={{ marginTop: 8 }}>Demikian berita acara stock opname ini dibuat sebagai bentuk pertanggung jawaban atas pelaksanaan stock opname yang telah di lakukan</p>
+          <table className="sign" style={{ marginTop: 6 }}>
             <tbody>
               <tr>{SIGN_LABELS.map((label, i) => <td key={i} style={{ width: '20%' }}>{label}</td>)}</tr>
-              <tr>{Array.from({ length: 5 }, (_, i) => <td key={i} style={{ height: 70 }} />)}</tr>
+              <tr>{Array.from({ length: 5 }, (_, i) => <td key={i} style={{ height: 52 }} />)}</tr>
               <tr>{Array.from({ length: 5 }, (_, i) => <td key={i} style={{ fontWeight: 700, textDecoration: 'underline' }}>{signers[i]?.name ?? ''}</td>)}</tr>
               <tr>{Array.from({ length: 5 }, (_, i) => <td key={i}>{signers[i]?.title ?? ''}</td>)}</tr>
             </tbody>
           </table>
+          </div>
         </>
       )}
     </div>
