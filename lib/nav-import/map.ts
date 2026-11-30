@@ -257,6 +257,19 @@ function normalizeDocumentTime(value: unknown): string | null {
   return new Date(Math.floor(date.getTime() / 60000) * 60000).toISOString()
 }
 
+/** Batas selisih jam PAO dan PSS yang masih dianggap satu transaksi. */
+const NEAR_MS = 2 * 60_000
+
+/** Jam dokumen dalam milidetik (tanpa pembulatan menit); null bila tidak berformat jam. */
+function exactDocumentMs(value: unknown): number | null {
+  if (value == null || value === '') return null
+  const raw = String(value).trim()
+  if (!/\d{1,2}:\d{2}/.test(raw)) return null
+  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw)
+  const date = new Date(hasTimezone ? raw : `${raw.replace(' ', 'T')}+07:00`)
+  return Number.isNaN(date.getTime()) ? null : date.getTime()
+}
+
 function normalizeDocumentDate(value: unknown): string | null {
   if (value == null || value === '') return null
   const raw = String(value).trim()
@@ -291,17 +304,21 @@ export function normalizePaoToPss(
 
   type Candidate = { index: number; documentNo: string; documentTime: string | null; documentDate: string | null }
   const pssByContext = new Map<string, Candidate[]>()
+  // Jam dokumen asli (sampai detik) per kandidat, untuk pencocokan "terdekat".
+  const candidateTimes = new Map<Candidate, unknown>()
   rows.forEach((row, index) => {
     const documentNo = result[index]
     if (!isPss(documentNo)) return
     const context = contextFor(row)
     const candidates = pssByContext.get(context) ?? []
-    candidates.push({
+    const candidate = {
       index,
       documentNo,
       documentTime: normalizeDocumentTime(row.document_created_at ?? row.document_date ?? null),
       documentDate: normalizeDocumentDate(row.document_created_at ?? row.document_date ?? null),
-    })
+    }
+    candidates.push(candidate)
+    candidateTimes.set(candidate, row.document_created_at ?? row.document_date ?? null)
     pssByContext.set(context, candidates)
   })
 
@@ -312,12 +329,14 @@ export function normalizePaoToPss(
       if (!contextMatches(row, header)) return
       const context = contextFor(row)
       const candidates = pssByContext.get(context) ?? []
-      candidates.push({
+      const candidate = {
         index: Number.MAX_SAFE_INTEGER,
         documentNo,
         documentTime: normalizeDocumentTime(header.document_created_at ?? header.document_date ?? null),
         documentDate: normalizeDocumentDate(header.document_created_at ?? header.document_date ?? null),
-      })
+      }
+      candidates.push(candidate)
+      candidateTimes.set(candidate, header.document_created_at ?? header.document_date ?? null)
       pssByContext.set(context, candidates)
     })
   })
@@ -334,6 +353,20 @@ export function normalizePaoToPss(
     // Sebagian ekspor NAV tidak mengisi project/lokasi pada satu jenis dokumen; jam dokumen tetap acuan PAO → PSS.
     if (sameTime.length === 0 && currentTime) {
       sameTime = [...pssByContext.values()].flat().filter((candidate) => candidate.documentTime === currentTime)
+    }
+    // PAO diposting sesaat sebelum PSS-nya dan bisa jatuh di menit berbeda (10:52:59 vs 10:53:00).
+    // Pakai PSS dengan jam dokumen terdekat dalam 2 menit sebelum memakai pencocokan per tanggal.
+    if (sameTime.length === 0) {
+      const paoMs = exactDocumentMs(currentRow.document_created_at ?? currentRow.document_date ?? null)
+      if (paoMs !== null) {
+        const near = (pool: Candidate[]) => pool
+          .map((candidate) => ({ candidate, ms: exactDocumentMs(candidateTimes.get(candidate) ?? null) }))
+          .filter((entry): entry is { candidate: Candidate; ms: number } => entry.ms !== null && Math.abs(entry.ms - paoMs) <= NEAR_MS)
+          // Terdekat dulu; bila sama dekat, PSS sesudah PAO (rakitan selesai lalu dikirim).
+          .sort((a, b) => Math.abs(a.ms - paoMs) - Math.abs(b.ms - paoMs) || b.ms - a.ms)
+        const nearest = near(candidates)[0] ?? near([...pssByContext.values()].flat())[0]
+        if (nearest) sameTime = [nearest.candidate]
+      }
     }
     if (sameTime.length === 0 && currentDate) {
       sameTime = candidates.filter((candidate) => candidate.documentDate === currentDate)
