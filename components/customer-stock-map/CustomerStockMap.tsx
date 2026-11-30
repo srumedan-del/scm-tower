@@ -274,10 +274,9 @@ function formatDate(value: string | null) {
 	return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' }).format(new Date(value))
 }
 
-/** Customer HD yang dimonitor (tabel); koordinat hanya dibutuhkan untuk pin di peta. */
+/** Customer HD yang dimonitor (tabel); jumlah mesin & koordinat boleh menyusul (ditandai di tabel). */
 function isStockMapCustomer(customer: Partial<Customer>) {
 	return customer.is_hd_customer === true
-		&& Number(customer.machine_count) > 0
 }
 
 function hasCoordinates(customer: Partial<Customer>) {
@@ -418,7 +417,6 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 					.from('customers')
 					.select('*')
 					.eq('is_hd_customer', true)
-					.gt('machine_count', 0)
 				.order('customer_name')
 			if (active) {
 				if (error) setMessage(`Supabase belum mengembalikan data: ${error.message}`)
@@ -562,6 +560,8 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 							const today = new Date()
 							today.setHours(0, 0, 0, 0)
 							const reorderIsDue = reorderDate ? reorderDate < today : false
+							// Jumlah mesin belum diisi: tetap tampil, tanpa perhitungan kebutuhan.
+							const noMachine = status.usage <= 0
 							return (
 								<tr key={customer.id} className="transition-colors hover:bg-slate-50/80">
 									<td className="py-3 pl-0 pr-4">
@@ -585,13 +585,17 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 											</div>
 										</div>
 									</td>
-									<td className="px-3 py-3 text-right tabular-nums text-slate-700">{customer.machine_count}</td>
 									<td className="px-3 py-3 text-right tabular-nums text-slate-700">
-										{status.usage.toLocaleString('id-ID')} set
-										<div className="text-xs text-slate-500">{(status.usage * 25).toLocaleString('id-ID')} set</div>
+										{noMachine ? <span className="text-xs font-semibold text-amber-700">Belum diisi</span> : customer.machine_count}
 									</td>
-									<td className="px-3 py-3 text-right tabular-nums text-slate-700">{(status.usage * 6).toLocaleString('id-ID')} set</td>
-									<td className="px-3 py-3 text-right tabular-nums text-slate-700">{(status.usage * 8).toLocaleString('id-ID')} set</td>
+									<td className="px-3 py-3 text-right tabular-nums text-slate-700">
+										{noMachine ? '—' : <>
+											{status.usage.toLocaleString('id-ID')} set
+											<div className="text-xs text-slate-500">{(status.usage * 25).toLocaleString('id-ID')} set</div>
+										</>}
+									</td>
+									<td className="px-3 py-3 text-right tabular-nums text-slate-700">{noMachine ? '—' : `${(status.usage * 6).toLocaleString('id-ID')} set`}</td>
+									<td className="px-3 py-3 text-right tabular-nums text-slate-700">{noMachine ? '—' : `${(status.usage * 8).toLocaleString('id-ID')} set`}</td>
 									<td className="px-3 py-3 text-right tabular-nums">
 										{latestOrder ? (
 											<>
@@ -607,10 +611,16 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 										{reorderIsDue && <div className="text-xs text-red-700">Lewat jadwal</div>}
 									</td>
 									<td className="px-4 py-3">
-										<span className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: `${status.color}1f`, color: status.color }}>
-											{status.label}
-										</span>
-										{qty > 0 && <div className="mt-1 text-xs text-slate-500">Reorder {qty.toLocaleString('id-ID')} set</div>}
+										{noMachine ? (
+											<span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600" title="Isi jumlah mesin HD di Master Customer agar kebutuhan dan jadwal reorder dihitung">
+												Isi jumlah mesin
+											</span>
+										) : (
+											<span className="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold" style={{ background: `${status.color}1f`, color: status.color }}>
+												{status.label}
+											</span>
+										)}
+										{!noMachine && qty > 0 && <div className="mt-1 text-xs text-slate-500">Reorder {qty.toLocaleString('id-ID')} set</div>}
 									</td>
 								</tr>
 							)
