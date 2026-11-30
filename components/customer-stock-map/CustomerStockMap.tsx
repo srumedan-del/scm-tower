@@ -24,6 +24,13 @@ type Customer = {
 	last_order_date: string | null
 	lead_time_days: number
 	safety_buffer_days: number
+	/** Kontak PIC penerima di rumah sakit (Master Customer). */
+	pic_name?: string | null
+	pic_phone?: string | null
+	pic_title?: string | null
+	/** Catatan follow up SP/pesanan terbaru dari tim SCM, mis. "tgl 26 Nov buka SP = 300 set". */
+	hd_follow_up?: string | null
+	hd_follow_up_at?: string | null
 }
 
 type FormState = Omit<Customer, 'id' | 'customer_code' | 'is_hd_customer'>
@@ -267,11 +274,14 @@ function formatDate(value: string | null) {
 	return new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone: 'Asia/Jakarta' }).format(new Date(value))
 }
 
+/** Customer HD yang dimonitor (tabel); koordinat hanya dibutuhkan untuk pin di peta. */
 function isStockMapCustomer(customer: Partial<Customer>) {
 	return customer.is_hd_customer === true
 		&& Number(customer.machine_count) > 0
-		&& customer.latitude != null
-		&& customer.longitude != null
+}
+
+function hasCoordinates(customer: Partial<Customer>) {
+	return customer.latitude != null && customer.longitude != null
 }
 
 function addOperatingDays(dateValue: string, days: number) {
@@ -409,8 +419,6 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 					.select('*')
 					.eq('is_hd_customer', true)
 					.gt('machine_count', 0)
-					.not('latitude', 'is', null)
-				.not('longitude', 'is', null)
 				.order('customer_name')
 			if (active) {
 				if (error) setMessage(`Supabase belum mengembalikan data: ${error.message}`)
@@ -457,6 +465,7 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 	}, [customers])
 
 	const visibleCustomers = useMemo(() => province === 'All' ? customers : customers.filter((customer) => customer.province === province), [customers, province])
+	const mapCustomers = useMemo(() => visibleCustomers.filter(hasCoordinates), [visibleCustomers])
 	const listCustomers = useMemo(() => stockFilter === 'reorder'
 		? visibleCustomers.filter((customer) => {
 			const reorderDate = idealReorderDate(customer, latestOrders[customer.customer_code])
@@ -517,8 +526,8 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 			<MapContainer center={[3.2, 98.5]} zoom={7} scrollWheelZoom={false} className="h-full w-full">
 				<CtrlScrollZoom />
 				<TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-				<FitBounds province={province} customers={visibleCustomers} />
-				<ClusteredMarkers customers={visibleCustomers} latestOrders={latestOrders} />
+				<FitBounds province={province} customers={mapCustomers} />
+				<ClusteredMarkers customers={mapCustomers} latestOrders={latestOrders} />
 			</MapContainer>
 			<MapLegend />
 			{loading && <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted"><span className="rounded-full border border-white/70 bg-white/75 px-4 py-2 shadow-sm backdrop-blur">Memuat data customer...</span></div>}
@@ -561,6 +570,18 @@ export function CustomerStockMap({ publicOnly = false, showMaintainBelow = false
 											<div className="min-w-0">
 												<div className="font-medium text-slate-900">{customer.customer_name}</div>
 												{customer.city && <div className="text-xs text-slate-500">{customer.city}</div>}
+												{(customer.pic_name || customer.pic_phone) && (
+													<div className="mt-0.5 text-xs text-slate-500">
+														{[customer.pic_name, customer.pic_title].filter(Boolean).join(' · ')}
+														{customer.pic_phone && <> · <a href={`tel:${customer.pic_phone.replace(/[^\d+]/g, '')}`} className="font-medium text-indigo-700 hover:underline">{customer.pic_phone}</a></>}
+													</div>
+												)}
+												{customer.hd_follow_up && (
+													<div className="mt-1 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800" title={customer.hd_follow_up_at ? `Dicatat ${formatDate(customer.hd_follow_up_at)}` : undefined}>
+														Follow up: {customer.hd_follow_up}
+													</div>
+												)}
+												{!hasCoordinates(customer) && <div className="mt-0.5 text-xs text-slate-400">Belum ada koordinat, tidak tampil di peta</div>}
 											</div>
 										</div>
 									</td>
