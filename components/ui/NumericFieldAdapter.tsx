@@ -56,6 +56,19 @@ function formatNumber(value: string) {
   return `${negative ? '-' : ''}${formattedWhole}`
 }
 
+// Setter bawaan browser. React memasang pelacak nilai di setiap <input>; menulis lewat
+// `input.value = ...` ikut memperbarui pelacak itu sehingga onChange React TIDAK terpanggil
+// (angka tampil di layar, tetapi state form tetap nilai lama). Setter bawaan melewati pelacak.
+const nativeValueSetter = typeof window !== 'undefined'
+  ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  : undefined
+
+function setValueKeepingReactInSync(input: HTMLInputElement, value: string) {
+  if (input.value === value) return
+  if (nativeValueSetter) nativeValueSetter.call(input, value)
+  else input.value = value
+}
+
 export default function NumericFieldAdapter() {
   useEffect(() => {
     const applyToInput = (input: HTMLInputElement) => {
@@ -79,10 +92,12 @@ export default function NumericFieldAdapter() {
 
       input.addEventListener('blur', formatValue)
 
+      // Hanya membersihkan karakter non-angka; nilai yang sudah bersih dibiarkan agar React
+      // menerima event input dan onChange tetap berjalan.
       input.addEventListener('input', () => {
         const raw = parseNumericText(input.value ?? '')
         input.dataset.rawValue = raw
-        input.value = raw ? raw : ''
+        setValueKeepingReactInSync(input, raw)
       })
 
       formatValue()
