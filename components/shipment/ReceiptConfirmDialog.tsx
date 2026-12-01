@@ -50,12 +50,15 @@ export default function ReceiptConfirmDialog({ trackingId, onClose, onSaved }: {
   const phone = picPhone.trim()
 
   function save() {
+    if (!receivedDate) return notify.error('Tanggal diterima wajib diisi')
+    if (confirmedWith.trim().length < 2) return notify.error('Isi "Dikonfirmasi oleh"', 'Tulis nama orang di pelanggan yang menjawab telepon.')
     startSaving(async () => {
       try {
-        await saveReceiptConfirmation({
+        const result = await saveReceiptConfirmation({
           tracking_id: trackingId, received_date: receivedDate, confirmed_with: confirmedWith, note,
           pic_name: picName, pic_phone: picPhone, save_pic: picChanged,
         })
+        if (result.error) throw new Error(result.error)
         notify.success('Konfirmasi penerimaan disimpan', picChanged ? 'Kontak PIC di Master Customer ikut diperbarui.' : undefined)
         onSaved()
         onClose()

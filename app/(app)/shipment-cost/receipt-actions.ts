@@ -79,7 +79,18 @@ export async function saveReceiptConfirmation(input: {
   pic_phone: string
   /** Simpan PIC & telepon ke Master Customer. */
   save_pic: boolean
-}) {
+}): Promise<{ error?: string }> {
+  // Error dikembalikan sebagai nilai: pesan dari `throw` di server action disembunyikan
+  // React di production (muncul sebagai "Minified React error #441").
+  try {
+    await saveReceiptConfirmationOrThrow(input)
+    return {}
+  } catch (error: any) {
+    return { error: error?.message || 'Gagal menyimpan konfirmasi.' }
+  }
+}
+
+async function saveReceiptConfirmationOrThrow(input: Parameters<typeof saveReceiptConfirmation>[0]) {
   const user = await requireAuthenticatedUser()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.received_date)) throw new Error('Tanggal diterima wajib diisi.')
   if (input.received_date > jakartaToday()) throw new Error('Tanggal diterima tidak boleh setelah hari ini.')
