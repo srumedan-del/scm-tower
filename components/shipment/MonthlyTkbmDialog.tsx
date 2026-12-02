@@ -29,11 +29,12 @@ type Draft = {
   amount: string
   pss_no: string
   invoice_no: string
+  voucher_no: string
   payment_date: string
   notes: string
 }
 
-const emptyDraft = (month: string): Draft => ({ month, customer_name: '', customer_code: null, amount: '', pss_no: '', invoice_no: '', payment_date: '', notes: '' })
+const emptyDraft = (month: string): Draft => ({ month, customer_name: '', customer_code: null, amount: '', pss_no: '', invoice_no: '', voucher_no: '', payment_date: '', notes: '' })
 
 /**
  * Biaya TKBM/SPSI bulanan: customer yang membayar TKBM flat per bulan. Diinput manual,
@@ -91,6 +92,7 @@ export default function MonthlyTkbmDialog({
       amount: fmtRupiah(entry.amount),
       pss_no: entry.pss_no ?? '',
       invoice_no: entry.invoice_no ?? '',
+      voucher_no: entry.payment_voucher_no ?? '',
       payment_date: entry.payment_date ?? '',
       notes: entry.notes ?? '',
     })
@@ -110,6 +112,7 @@ export default function MonthlyTkbmDialog({
           amount: parseRupiah(draft.amount),
           pss_no: draft.pss_no,
           invoice_no: draft.invoice_no,
+          payment_voucher_no: draft.voucher_no,
           payment_date: draft.payment_date,
           notes: draft.notes,
         })
@@ -153,13 +156,14 @@ export default function MonthlyTkbmDialog({
       />
       <div className={dialogBodyClass}>
         <div className="overflow-x-auto rounded-xl border border-slate-200">
-          <table className="w-full min-w-[900px] text-sm">
+          <table className="w-full min-w-[1000px] text-sm">
             <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
                 <th className={th}>Bulan</th>
                 <th className={th}>Customer</th>
                 <th className={th}>PSS</th>
                 <th className={th}>No. Invoice / Kwitansi</th>
+                <th className={th}>No. Voucher</th>
                 <th className={th}>Tgl Bayar</th>
                 <th className={th}>Catatan</th>
                 <th className={`${th} text-right`}>Nominal</th>
@@ -173,6 +177,7 @@ export default function MonthlyTkbmDialog({
                   <td className="px-3 py-2 text-slate-800">{e.customer_name}</td>
                   <td className="px-3 py-2 font-mono text-xs text-slate-700">{e.pss_no ?? <span className="font-sans text-slate-400">tanpa PSS</span>}</td>
                   <td className="px-3 py-2 text-slate-700">{e.invoice_no ?? '-'}</td>
+                  <td className="px-3 py-2 whitespace-nowrap font-mono text-xs text-slate-700">{e.payment_voucher_no ?? '-'}</td>
                   <td className="px-3 py-2 whitespace-nowrap text-slate-700">{fmtDmy(e.payment_date)}</td>
                   <td className="max-w-[200px] truncate px-3 py-2 text-slate-600" title={e.notes ?? ''}>{e.notes ?? '-'}</td>
                   <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums text-slate-900">Rp {e.amount.toLocaleString('id-ID')}</td>
@@ -187,7 +192,7 @@ export default function MonthlyTkbmDialog({
                 </tr>
               ))}
               {!entries.length && (
-                <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-400">Belum ada biaya TKBM bulanan pada periode ini.</td></tr>
+                <tr><td colSpan={9} className="px-4 py-6 text-center text-slate-400">Belum ada biaya TKBM bulanan pada periode ini.</td></tr>
               )}
             </tbody>
           </table>
@@ -226,6 +231,10 @@ export default function MonthlyTkbmDialog({
               <label className="block">
                 <span className="mb-1 block text-[13px] font-medium text-slate-700">No. invoice / kwitansi</span>
                 <input value={draft.invoice_no} onChange={(e) => set({ invoice_no: e.target.value })} maxLength={60} placeholder="Opsional" className={formControlClass} />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[13px] font-medium text-slate-700">No. voucher</span>
+                <input value={draft.voucher_no} onChange={(e) => set({ voucher_no: e.target.value.toUpperCase() })} maxLength={60} placeholder="Mis. K-MDN-B-2611-003" className={`${formControlClass} font-mono`} />
               </label>
               <label className="block">
                 <span className="mb-1 block text-[13px] font-medium text-slate-700">Tanggal bayar</span>

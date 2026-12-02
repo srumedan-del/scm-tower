@@ -14,6 +14,7 @@ export type MonthlyTkbmCost = {
   shipment_id: number | null
   pss_no: string | null
   invoice_no: string | null
+  payment_voucher_no: string | null
   payment_date: string | null
   notes: string | null
 }
@@ -25,7 +26,7 @@ export type TkbmCustomerOption = {
   monthly_rate: number | null
 }
 
-const COLUMNS = 'id, period, customer_code, customer_name, amount, shipment_id, pss_no, invoice_no, payment_date, notes'
+const COLUMNS = 'id, period, customer_code, customer_name, amount, shipment_id, pss_no, invoice_no, payment_voucher_no, payment_date, notes'
 
 const toRow = (row: any): MonthlyTkbmCost => ({ ...row, id: Number(row.id), amount: Number(row.amount), shipment_id: row.shipment_id == null ? null : Number(row.shipment_id) })
 
@@ -88,6 +89,7 @@ export type MonthlyTkbmInput = {
   amount: number
   pss_no?: string | null
   invoice_no?: string | null
+  payment_voucher_no?: string | null
   payment_date?: string | null
   notes?: string | null
 }
@@ -120,6 +122,7 @@ export async function saveMonthlyTkbmCost(input: MonthlyTkbmInput): Promise<Mont
     shipment_id: shipmentId,
     pss_no: pssNo,
     invoice_no: clean(input.invoice_no),
+    payment_voucher_no: clean(input.payment_voucher_no)?.toUpperCase().slice(0, 60) ?? null,
     payment_date: clean(input.payment_date),
     notes: clean(input.notes),
     updated_at: new Date().toISOString(),

@@ -130,6 +130,7 @@ export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: 
         'Customer Name': e.customer_name,
         'Document No.': e.pss_no ?? 'TKBM BULANAN',
         'No. Invoice (Ekspedisi Eksternal)': e.invoice_no ?? '',
+        'No. Payment': e.payment_voucher_no ?? '',
         'Bongkar Muat': num(e.amount),
         'Total Biaya': num(e.amount),
         'Keterangan': ['TKBM bulanan', e.payment_date ? `dibayar ${e.payment_date.slice(8, 10)}/${e.payment_date.slice(5, 7)}/${e.payment_date.slice(0, 4)}` : '', e.notes ?? ''].filter(Boolean).join(' · '),
