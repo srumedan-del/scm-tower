@@ -1,6 +1,7 @@
 'use server'
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
+import { isToaRef, toaDkLk } from '@/lib/toa'
 import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { inferDkLk, ensureCustomerMaster } from '@/lib/dklk'
 import { PERSONAL_VEHICLE_TYPE } from '@/lib/personal-vehicle'
@@ -511,7 +512,8 @@ export async function upsertShipmentTracking(row: Partial<ShipmentTrackingRow> &
 
   // Crossdocking selalu diklasifikasikan sebagai Luar Kota, tanpa bergantung
   // pada pengaturan DK/LK customer master.
-  if (payload.source_type === 'Crossdocking') payload.dk_lk = 'LK'
+  // Dokumen TOA (transfer mesin) memakai DK/LK sesuai tujuan.
+  if (payload.source_type === 'Crossdocking' && !isToaRef(payload.pss_no)) payload.dk_lk = 'LK'
 
   if (payload.cost_model === 'Internal' && payload.transporter_id == null) {
     payload.transporter_id = await resolveInternalTransporter()
@@ -1289,12 +1291,19 @@ export async function getUntrackedPss(month?: string): Promise<UntrackedPssRow[]
     }
   }
 
+  // DK/LK dokumen TOA mengikuti Master Customer / kota tujuan; Crossdocking selalu LK.
+  const toaCustomerCodes = [...new Set((crossdockings ?? []).filter(row => isToaRef(row.pss_no) && row.customer_code).map(row => String(row.customer_code)))]
+  const toaCustomerDkLk = new Map<string, string | null>()
+  if (toaCustomerCodes.length) {
+    const { data } = await supabaseAdmin.from('customers').select('customer_code, dk_lk').in('customer_code', toaCustomerCodes)
+    for (const row of data ?? []) toaCustomerDkLk.set(String(row.customer_code), row.dk_lk)
+  }
   const untrackedCrossdockings = (crossdockings ?? [])
     .filter(row => !trackedCrossdockingIds.has(Number(row.id)))
     .map(row => ({
       id: Number(row.id), source_type: 'Crossdocking' as const, pss_no: String(row.pss_no),
       customer_no: row.customer_code ?? null, customer_name: row.customer_name ?? null,
-      dk_lk: 'LK' as const,
+      dk_lk: (isToaRef(row.pss_no) ? toaDkLk(toaCustomerDkLk.get(String(row.customer_code ?? '')), row.destination_city) : 'LK') as 'DK' | 'LK',
       destination_city: row.destination_city ?? null, document_date: row.document_date ?? null,
       document_created_at: row.document_created_at ?? row.document_date ?? null,
       promised_delivery_date: row.promised_delivery_date ?? null, is_late: null,

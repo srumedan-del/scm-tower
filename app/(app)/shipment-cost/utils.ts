@@ -1,4 +1,5 @@
 import type { ShipmentCostRow } from './actions'
+import { isToaRef } from '@/lib/toa'
 
 /**
  * Status khusus daftar Shipment Cost: Delivered, plus shipment vendor eksternal (Trucking/Retail)
@@ -70,6 +71,10 @@ export function externalRowsWithoutCost(rows: ShipmentCostRow[]) {
     r.cost_model !== 'Internal' && !(Number(r.total_biaya ?? 0) > 0) && !(r.trip_id && tripsWithCost.has(r.trip_id)))
 }
 
-/** Crossdocking = pengiriman tujuan Riau & Sumatera Barat lewat crossdock. */
-export const isCrossdocking = (row: Pick<ShipmentCostRow, 'source_type' | 'crossdocking_id'>) =>
-  row.source_type === 'Crossdocking' || row.crossdocking_id != null
+/**
+ * Crossdocking = pengiriman tujuan Riau & Sumatera Barat lewat crossdock.
+ * Dokumen TOA (transfer mesin) memakai jalur Crossdocking di sistem, tetapi dikirim armada Medan
+ * sehingga dihitung di Sumut & Aceh.
+ */
+export const isCrossdocking = (row: Pick<ShipmentCostRow, 'source_type' | 'crossdocking_id' | 'pss_no'>) =>
+  (row.source_type === 'Crossdocking' || row.crossdocking_id != null) && !isToaRef(row.pss_no)

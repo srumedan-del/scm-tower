@@ -82,6 +82,7 @@ export async function getCrossdockingAvailableMonths() {
     supabaseAdmin
       .from('crossdocking_header')
       .select('received_from_hq_date')
+      .eq('doc_kind', 'Crossdocking')
       .order('received_from_hq_date', { ascending: true })
       .limit(1),
     supabaseAdmin
@@ -116,6 +117,7 @@ export async function getCrossdockings(month?: string) {
   let query = supabaseAdmin
     .from('crossdocking_header')
     .select('*')
+    .eq('doc_kind', 'Crossdocking') // Dokumen TOA punya halaman sendiri (/toa).
     .order('promised_delivery_date', { ascending: false })
 
   if (month && month !== 'all') {

@@ -89,6 +89,7 @@ async function getDashboardData(period: string) {
   const [crossdocking, pendingPts] = await Promise.all([
     supabase.from('crossdocking_header')
       .select('id, crossdocking_no, customer_name, promised_delivery_date, status')
+      .eq('doc_kind', 'Crossdocking')
       .lte('promised_delivery_date', wibToday(new Date(now.getTime() + 3 * 86_400_000)))
       .gte('promised_delivery_date', DATA_START)
       .not('status', 'eq', 'Delivered')

@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import {
-  ArrowLeftRight, Boxes, CheckSquare, ChevronDown, ClipboardList, Database, DollarSign,
+  ArrowLeftRight, Boxes, CheckSquare, ChevronDown, ClipboardList, Database, DollarSign, FileStack,
   LayoutDashboard, LogOut, MapPin, Menu, Package, PackageOpen, PanelLeftClose, PanelLeftOpen, Radio, Truck, Warehouse, Wrench, X,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -46,7 +46,7 @@ const masterData: NavParent = {
 const dashboard: NavItem = ['Dashboard', '/dashboard', LayoutDashboard]
 const groups: readonly { label: string; items: readonly NavEntry[] }[] = [
   { label: 'Workspace', items: [['Task Board', '/', CheckSquare], ['Peta & Stok HD', '/peta-stok-hd', MapPin], ['Live Tracking', '/live-tracking', Radio]] },
-  { label: 'Operasional', items: [['Receiving', '/receiving', Package], ['Outbound', '/outbound', PackageOpen], ['Crossdocking', '/crossdocking', ArrowLeftRight], ['Shipment', '/shipment', Truck], ['Shipment Cost', '/shipment-cost', DollarSign]] },
+  { label: 'Operasional', items: [['Receiving', '/receiving', Package], ['Outbound', '/outbound', PackageOpen], ['Crossdocking', '/crossdocking', ArrowLeftRight], ['Dokumen TOA', '/toa', FileStack], ['Shipment', '/shipment', Truck], ['Shipment Cost', '/shipment-cost', DollarSign]] },
   { label: 'Monitoring', items: [inventory, stockOpname] },
   { label: 'Data & Sistem', items: [masterData] },
 ]

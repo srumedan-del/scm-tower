@@ -152,6 +152,7 @@ async function crossdockingLatestOrders(customerCodes: string[]) {
   const { data: headers, error: headerError } = await supabaseAdmin
     .from('crossdocking_header')
     .select('id, customer_name, document_date, received_from_hq_date, created_at')
+    .eq('doc_kind', 'Crossdocking') // TOA = kiriman mesin, bukan order HD set.
     .in('customer_name', [...codeByName.keys()])
   if (headerError) throw new Error(headerError.message)
   if (!headers?.length) return {} as Record<string, LatestCustomerOrder>
