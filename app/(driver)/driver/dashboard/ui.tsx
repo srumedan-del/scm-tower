@@ -149,6 +149,52 @@ export function PhotoField({ label, value, onChange }: { label: string; value: s
   )
 }
 
+/** Beberapa foto opsional (mis. foto barang, serah terima). Diperkecil lebih kuat agar total kiriman tetap ringan. */
+export function PhotoListField({ label, hint, values, onChange, max }: { label: string; hint?: string; values: string[]; onChange: (dataUrls: string[]) => void; max: number }) {
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function pick(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setBusy(true)
+    setError('')
+    try {
+      const dataUrl = await compressImage(file, 1280, 0.65)
+      onChange([...values, dataUrl].slice(0, max))
+    } catch {
+      setError('Foto tidak bisa dibaca, coba ambil ulang')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-semibold text-[#17201C]">{label}</span>
+      {hint ? <span className="text-[13px] text-[#56605B]">{hint}</span> : null}
+      {values.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {values.map((value, index) => (
+            <div key={index} className="relative h-32 w-24">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={value} alt={`${label} ${index + 1}`} className="h-32 w-24 rounded-[10px] bg-[#EFEBE2] object-cover" />
+              <button type="button" onClick={() => onChange(values.filter((_, i) => i !== index))} aria-label={`Hapus foto ${index + 1}`} className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-sm font-bold text-white">×</button>
+            </div>
+          ))}
+        </div>
+      )}
+      <input ref={inputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={pick} />
+      {values.length < max
+        ? <Button label={values.length ? `Tambah foto (${values.length}/${max})` : 'Tambah foto'} tone="outline" busy={busy} onClick={() => inputRef.current?.click()} />
+        : <span className="text-[13px] text-[#56605B]">Maksimal {max} foto tambahan.</span>}
+      {error ? <p className="text-sm text-[#9D3D31]">{error}</p> : null}
+    </div>
+  )
+}
+
 const pillStyle: Record<string, { className: string; label: string }> = {
   Delivered: { className: 'bg-[#E8F0EA] text-[#2F6B44]', label: 'Terkirim' },
   'Failed Delivery': { className: 'bg-[#F6E7E4] text-[#9D3D31]', label: 'Gagal kirim' },

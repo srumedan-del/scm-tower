@@ -199,6 +199,7 @@ export async function submitDriverPod(payload: {
   receiver_type?: string
   notes?: string
   photo_receipt_url?: string
+  extra_photo_urls?: string[]
   signature_url?: string
   distance_meters?: number
   lat?: number

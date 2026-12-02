@@ -49,7 +49,7 @@ const extOf = (source: string) => (path.extname(source.split('?')[0]) || '.jpg')
 type Job = { source: string; target: string }
 
 async function podJobs(): Promise<Job[]> {
-  const { data: pods, error } = await db.from('delivery_pod').select('tracking_id, received_at, photo_url, signature_url')
+  const { data: pods, error } = await db.from('delivery_pod').select('tracking_id, received_at, photo_url, signature_url, photos')
   if (error) throw error
   const withPhotos = (pods ?? []).filter((pod: any) => pod.photo_url || pod.signature_url)
   if (!withPhotos.length) return []
@@ -66,9 +66,14 @@ async function podJobs(): Promise<Job[]> {
   return withPhotos.flatMap((pod: any) => {
     const ref = safe(String(reference.get(Number(pod.tracking_id)) ?? `SHIPMENT-${pod.tracking_id}`))
     const folder = path.join(DRIVE_DIR, 'POD', monthOf(pod.received_at))
-    return [pod.photo_url, pod.signature_url]
+    const base = [pod.photo_url, pod.signature_url]
       .map((source: string | null, index: number) => source ? { source, target: path.join(folder, `${ref}_POD${index + 1}${extOf(source)}`) } : null)
       .filter((job: Job | null): job is Job => job != null)
+    // Foto tambahan (v1.2.3): _FOTO1, _FOTO2, … Foto dokumen sudah tercakup oleh photo_url.
+    const extras = (Array.isArray(pod.photos) ? pod.photos : [])
+      .filter((photo: any) => photo?.type !== 'dokumen' && typeof photo?.path === 'string')
+      .map((photo: any, index: number) => ({ source: photo.path, target: path.join(folder, `${ref}_FOTO${index + 1}${extOf(photo.path)}`) }))
+    return [...base, ...extras]
   })
 }
 

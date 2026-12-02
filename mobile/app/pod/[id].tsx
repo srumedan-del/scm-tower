@@ -4,11 +4,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { enqueue } from '../../src/queue'
 import { currentPosition, distanceMeters } from '../../src/tracker'
 import { LAST_STOP_MESSAGE, LAST_STOP_TITLE, findStop, isLastOpenStop } from '../../src/trips'
-import { Button, Card, ChoiceRow, ErrorText, Field, Notice, PhotoField, Screen, notifySaved } from '../../src/ui'
+import { Button, Card, ChoiceRow, ErrorText, Field, Notice, PhotoField, PhotoListField, Screen, notifySaved } from '../../src/ui'
 import { colors } from '../../src/theme'
 
 const RECEIVER_TYPES = ['Gudang Farmasi', 'Bagian Logistik', 'Perawat', 'Satpam', 'Lainnya']
 const FAR_FROM_CUSTOMER_METERS = 500
+const MAX_EXTRA_PHOTOS = 4
 
 export default function PodScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -18,6 +19,7 @@ export default function PodScreen() {
   const [receiverType, setReceiverType] = useState(RECEIVER_TYPES[0])
   const [notes, setNotes] = useState('')
   const [photo, setPhoto] = useState('')
+  const [extraPhotos, setExtraPhotos] = useState<string[]>([])
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null)
   const [error, setError] = useState('')
 
@@ -38,6 +40,7 @@ export default function PodScreen() {
       receiver_type: receiverType,
       notes,
       photo_url: photo,
+      extra_photo_urls: extraPhotos.length ? extraPhotos : undefined,
       distance_meters: distance ?? undefined,
       lat: position?.lat,
       lng: position?.lng,
@@ -67,6 +70,7 @@ export default function PodScreen() {
         <Notice tone="warning">Posisi Anda sekitar {distance.toLocaleString('id-ID')} m dari lokasi customer. Pastikan tujuan sudah benar.</Notice>
       )}
       <PhotoField label="1. Foto Surat Jalan yang sudah ditandatangani" value={photo} onChange={setPhoto} />
+      <PhotoListField label="Foto tambahan (opsional)" hint="Mis. foto barang, kondisi kemasan, atau serah terima." values={extraPhotos} onChange={setExtraPhotos} max={MAX_EXTRA_PHOTOS} />
       <Field label="2. Nama penerima" value={name} onChangeText={setName} autoCapitalize="words" placeholder="Nama sesuai tanda tangan" />
       <ChoiceRow label="3. Bagian penerima" options={RECEIVER_TYPES} value={receiverType} onChange={setReceiverType} />
       <Field label="Catatan (opsional)" value={notes} onChangeText={setNotes} multiline placeholder="Mis. kemasan penyok, diterima sebagian" />

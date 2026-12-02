@@ -66,6 +66,17 @@ async function sendItem(item: QueueItem) {
       localFiles.push(value)
       // Path disimpan agar percobaan ulang tidak mengunggah foto yang sama.
       db.runSync('UPDATE queue SET payload = ? WHERE id = ?', JSON.stringify(payload), item.id)
+    } else if (Array.isArray(value)) {
+      // Daftar foto (mis. foto tambahan POD): unggah satu per satu, simpan path setelah tiap unggahan.
+      const list = [...value]
+      for (let index = 0; index < list.length; index++) {
+        const entry = list[index]
+        if (typeof entry !== 'string' || !entry.startsWith('file://')) continue
+        list[index] = await apiUpload(entry)
+        localFiles.push(entry)
+        payload[key] = list
+        db.runSync('UPDATE queue SET payload = ? WHERE id = ?', JSON.stringify(payload), item.id)
+      }
     }
   }
 

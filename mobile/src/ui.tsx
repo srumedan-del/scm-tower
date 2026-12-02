@@ -239,6 +239,53 @@ export function PhotoField({ label, value, onChange }: { label: string; value: s
   )
 }
 
+/** Beberapa foto opsional (mis. foto barang, serah terima). Tiap foto bisa dihapus sebelum disimpan. */
+export function PhotoListField({ label, hint, values, onChange, max }: { label: string; hint?: string; values: string[]; onChange: (uris: string[]) => void; max: number }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function add() {
+    setBusy(true)
+    setError('')
+    try {
+      const uri = await captureCompressedPhoto()
+      if (uri) onChange([...values, uri].slice(0, max))
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Foto gagal diambil')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function remove(uri: string) {
+    onChange(values.filter(value => value !== uri))
+    try { new File(uri).delete() } catch { /* sudah terhapus */ }
+  }
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      {hint ? <Text style={styles.photoHint}>{hint}</Text> : null}
+      {values.length > 0 && (
+        <View style={styles.photoGrid}>
+          {values.map((uri, index) => (
+            <View key={uri} style={styles.photoThumbWrap}>
+              <Image source={{ uri }} style={styles.photoThumb} accessibilityLabel={`${label} ${index + 1}`} />
+              <Pressable onPress={() => remove(uri)} hitSlop={8} style={styles.photoRemove} accessibilityRole="button" accessibilityLabel={`Hapus foto ${index + 1}`}>
+                <Ionicons name="close" size={16} color="#FFFFFF" />
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      )}
+      {values.length < max
+        ? <Button label={values.length ? `Tambah foto (${values.length}/${max})` : 'Tambah foto'} tone="outline" busy={busy} onPress={add} />
+        : <Text style={styles.photoHint}>Maksimal {max} foto tambahan.</Text>}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+    </View>
+  )
+}
+
 const pillStyle: Record<string, { background: string; color: string; label: string }> = {
   Delivered: { background: colors.successSoft, color: colors.success, label: 'Terkirim' },
   'Failed Delivery': { background: colors.dangerSoft, color: colors.danger, label: 'Gagal kirim' },
@@ -339,6 +386,11 @@ const styles = StyleSheet.create({
   choiceText: { fontSize: 14, color: colors.text },
   choiceTextActive: { color: '#FFFFFF', fontWeight: '600' },
   photo: { width: '100%', height: 200, borderRadius: radius.sm, backgroundColor: colors.readonly },
+  photoHint: { fontSize: 13, color: colors.textSoft },
+  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  photoThumbWrap: { width: 96, height: 128 },
+  photoThumb: { width: 96, height: 128, borderRadius: radius.sm, backgroundColor: colors.readonly },
+  photoRemove: { position: 'absolute', top: 4, right: 4, width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   pill: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   pillText: { fontSize: 12, fontWeight: '700' },
   banner: { backgroundColor: colors.navy, paddingVertical: 8, paddingHorizontal: 16 },

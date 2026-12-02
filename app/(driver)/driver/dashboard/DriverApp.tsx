@@ -12,7 +12,7 @@ import { BarcodeScannerModal } from '@/components/driver/BarcodeScannerModal'
 import { confirmAction } from '@/lib/feedback'
 import { SignatureCanvas } from '@/components/driver/SignatureCanvas'
 import {
-  Button, Card, ChoiceRow, ConfirmSheet, ErrorText, Field, Meta, PhotoField, StatusPill,
+  Button, Card, ChoiceRow, ConfirmSheet, ErrorText, Field, Meta, PhotoField, PhotoListField, StatusPill,
   currentPosition, distanceMeters, formatDistance, formatRupiah,
 } from './ui'
 
@@ -528,6 +528,7 @@ function PodScreen({ id, ctx }: { id: number; ctx: Ctx }) {
   const [receiverType, setReceiverType] = useState(RECEIVER_TYPES[0])
   const [notes, setNotes] = useState('')
   const [photo, setPhoto] = useState('')
+  const [extraPhotos, setExtraPhotos] = useState<string[]>([])
   const [signature, setSignature] = useState('')
   const [position, setPosition] = useState<{ lat: number; lng: number } | null>(null)
   const { busy, error, setError, run } = useSubmit(ctx)
@@ -549,6 +550,7 @@ function PodScreen({ id, ctx }: { id: number; ctx: Ctx }) {
       receiver_type: receiverType,
       notes,
       photo_receipt_url: photo,
+      extra_photo_urls: extraPhotos.length ? extraPhotos : undefined,
       signature_url: signature || undefined,
       distance_meters: distance ?? undefined,
       lat: position?.lat,
@@ -566,6 +568,7 @@ function PodScreen({ id, ctx }: { id: number; ctx: Ctx }) {
       <Field label="Nama penerima" value={name} onChange={setName} autoCapitalize="words" />
       <ChoiceRow label="Tipe penerima" options={RECEIVER_TYPES} value={receiverType} onChange={setReceiverType} />
       <PhotoField label="Foto bukti terima" value={photo} onChange={setPhoto} />
+      <PhotoListField label="Foto tambahan (opsional)" hint="Mis. foto barang, kondisi kemasan, atau serah terima." values={extraPhotos} onChange={setExtraPhotos} max={4} />
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">Tanda tangan penerima (opsional)</span>
         <div className="overflow-hidden rounded-[10px] border border-[#E4E0D6] bg-white">

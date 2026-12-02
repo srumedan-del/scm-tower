@@ -231,9 +231,13 @@ export default function PodPanel({ shipment, onClose, onSaved }: Props) {
               />
             </Field>
 
-            {(pod?.photo_url || pod?.signature_url) && (
+            {!!(pod?.photo_url || pod?.signature_url || pod?.photos?.length) && (
               <div className="grid grid-cols-2 gap-3">
-                {[['Foto bukti terima', pod.photo_url], ['Tanda tangan', pod.signature_url]].map(([label, path]) => path && (
+                {[
+                  ['Foto bukti terima', pod.photo_url],
+                  ...(pod.photos ?? []).filter(photo => photo?.type !== 'dokumen' && photo?.path).map((photo, index) => [`Foto tambahan ${index + 1}`, photo.path]),
+                  ['Tanda tangan', pod.signature_url],
+                ].map(([label, path]) => path && (
                   <div key={label}>
                     <p className="mb-1 text-xs font-semibold text-slate-600">{label}</p>
                     {imageUrls[path] ? (

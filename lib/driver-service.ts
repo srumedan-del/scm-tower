@@ -766,6 +766,8 @@ export type PodInput = {
   receiver_type?: string
   notes?: string
   photo_url?: string
+  /** Foto tambahan opsional (barang, kemasan, serah terima), maksimal MAX_POD_EXTRA_PHOTOS. */
+  extra_photo_urls?: string[]
   signature_url?: string
   distance_meters?: number
   lat?: number
@@ -774,18 +776,34 @@ export type PodInput = {
   client_ref?: string
 }
 
+export const MAX_POD_EXTRA_PHOTOS = 4
+
 export async function submitPod(driverId: number, driverName: string, input: PodInput) {
   const recipient = input.recipient_name?.trim()
   if (!recipient) throw new DriverInputError('Nama penerima wajib diisi')
+  const extraInputs = (Array.isArray(input.extra_photo_urls) ? input.extra_photo_urls : []).filter(value => typeof value === 'string' && value)
+  if (extraInputs.length > MAX_POD_EXTRA_PHOTOS) throw new DriverInputError(`Foto tambahan maksimal ${MAX_POD_EXTRA_PHOTOS}`)
   const shipment = await getOwnedShipment(input.shipment_id, driverId)
   if (await clientRefExists('delivery_pod', input.client_ref)) return
 
   const receivedAt = input.received_at ?? new Date().toISOString()
+  const photoPath = await resolveImage(input.photo_url, driverId)
+  const extraPaths: string[] = []
+  for (const value of extraInputs) {
+    const path = await resolveImage(value, driverId)
+    if (path) extraPaths.push(path)
+  }
+  // photo_url tetap foto dokumen (tampilan lama); semua foto juga disimpan di `photos`.
+  const photos = [
+    ...(photoPath ? [{ type: 'dokumen', path: photoPath }] : []),
+    ...extraPaths.map(path => ({ type: 'tambahan', path })),
+  ]
   const pod = {
     tracking_id: shipment.id,
     receiver_name: recipient,
     received_at: receivedAt,
-    photo_url: await resolveImage(input.photo_url, driverId),
+    photo_url: photoPath,
+    photos: photos.length ? photos : null,
     signature_url: await resolveImage(input.signature_url, driverId),
     notes: input.notes?.trim() || null,
     input_by: `Driver: ${driverName}`,

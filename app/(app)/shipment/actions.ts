@@ -1444,12 +1444,15 @@ export type PodRow = {
   created_at: string | null
   receiver_type?: string | null
   distance_meters?: number | null
+  /** Semua foto POD dari driver: dokumen (= photo_url) dan foto tambahan. */
+  photos?: { type: string; path: string }[] | null
 }
 
 /** Foto POD dari aplikasi driver tersimpan privat; admin melihatnya lewat tautan sementara. */
-export async function getPodImageUrls(pod: Pick<PodRow, 'photo_url' | 'signature_url'>) {
+export async function getPodImageUrls(pod: Pick<PodRow, 'photo_url' | 'signature_url' | 'photos'>) {
   await requireAuthenticatedUser()
-  const paths = [pod.photo_url, pod.signature_url].filter((path): path is string => Boolean(path?.startsWith('driver/')))
+  const candidates = [pod.photo_url, pod.signature_url, ...(pod.photos ?? []).map(photo => photo?.path)]
+  const paths = [...new Set(candidates.filter((path): path is string => Boolean(path?.startsWith('driver/'))))]
   if (!paths.length) return {} as Record<string, string>
   const { data, error } = await supabaseAdmin.storage.from('pod-documents').createSignedUrls(paths, 60 * 60)
   if (error) throw error
