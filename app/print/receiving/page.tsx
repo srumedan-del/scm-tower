@@ -124,7 +124,20 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
               </tbody>
             </table>
 
-            <table className="grid">
+            <table className="ptr-list">
+              {/* Lebar kolom tetap agar tabel pas di A4 portrait (186 mm). */}
+              <colgroup>
+                <col style={{ width: '4%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '13%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '16%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '5%' }} />
+                <col style={{ width: '8%' }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th className="c">No</th>
@@ -135,7 +148,7 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
                   <th>Moda · Vendor</th>
                   <th>No. Container</th>
                   <th>Ship Date</th>
-                  <th className="r">LT (hari)</th>
+                  <th className="r">LT</th>
                   <th className="r">Qty</th>
                 </tr>
               </thead>
@@ -151,7 +164,7 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
                       <td className="nw">{dmy(row.posting_date)}</td>
                       <td className="mono">{upper(row.ptr_no)}{correction ? <span className="tag">Koreksi</span> : null}</td>
                       <td className="mono">{upper(row.transfer_order_no)}</td>
-                      <td className="nw">{upper(row.transfer_from_code)} → {upper(row.transfer_to_code)}</td>
+                      <td>{upper(row.transfer_from_code)} → {upper(row.transfer_to_code)}</td>
                       <td>{[row.transport_mode, vendor?.toUpperCase()].filter(Boolean).join(' · ') || '-'}</td>
                       <td className="mono">{correction ? '-' : upper(row.container_no)}</td>
                       <td className="nw">{dmy(row.shipment_date)}</td>
@@ -170,7 +183,7 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
             </table>
 
             <p className="note">
-              Lead time = Ship Date sampai Posting Date; standar {LEAD_TIME_STANDARD_DAYS} hari (baris tebal = di atas standar).
+              LT = lead time dalam hari, dari Ship Date sampai Posting Date; standar {LEAD_TIME_STANDARD_DAYS} hari (baris tebal = di atas standar).
               PTR koreksi tidak dihitung di lead time dan container.
               {withoutContainer > 0 ? ` ${withoutContainer} PTR belum ada nomor container.` : ''}
             </p>
@@ -201,17 +214,17 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
         .rc-print .summary td { border: 1px solid #999; padding: 4px 6px; width: 20%; }
         .rc-print .summary span { display: block; color: #555; font-size: 7.5pt; }
         .rc-print .summary strong { font-size: 10.5pt; }
-        .rc-print .grid { width: 100%; border-collapse: collapse; }
-        .rc-print .grid th, .rc-print .grid td { border: 1px solid #555; padding: 2.5px 4px; vertical-align: top; }
-        .rc-print .grid th { background: #e9e9e9; text-align: left; font-size: 8pt; }
-        .rc-print .grid thead { display: table-header-group; }
-        .rc-print .grid tr { page-break-inside: avoid; }
-        .rc-print .grid tr.late td { font-weight: bold; }
+        .rc-print .ptr-list { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        .rc-print .ptr-list th, .rc-print .ptr-list td { border: 1px solid #555; padding: 2px 3px; vertical-align: top; font-size: 7.5pt; overflow-wrap: anywhere; }
+        .rc-print .ptr-list th { background: #e9e9e9; text-align: left; font-size: 8pt; }
+        .rc-print .ptr-list thead { display: table-header-group; }
+        .rc-print .ptr-list tr { page-break-inside: avoid; }
+        .rc-print .ptr-list tr.late td { font-weight: bold; }
         .rc-print .c { text-align: center; }
         .rc-print .r { text-align: right; white-space: nowrap; }
         .rc-print .nw { white-space: nowrap; }
-        .rc-print .mono { font-family: 'Courier New', monospace; white-space: nowrap; }
-        .rc-print .tag { margin-left: 4px; font-family: Arial, sans-serif; font-size: 7pt; border: 1px solid #555; padding: 0 2px; }
+        .rc-print .mono { font-family: 'Courier New', monospace; letter-spacing: -0.2px; }
+        .rc-print .tag { display: table; margin-top: 1px; font-family: Arial, sans-serif; font-size: 7pt; border: 1px solid #555; padding: 0 2px; }
         .rc-print .note { margin: 6px 0 0; color: #444; font-size: 7.5pt; }
         .rc-print .empty { padding: 24px 0; text-align: center; color: #666; }
         .rc-print .sign { display: flex; justify-content: space-between; margin-top: 22px; page-break-inside: avoid; }
