@@ -12,7 +12,10 @@ const BATCH_SIZE = 100
 const MOVE_METERS = 40
 const HEARTBEAT_MS = 5 * 60_000
 // Bacaan GPS yang perkiraan melesetnya lebih dari ini tidak dipakai sebagai posisi.
-const MAX_ACCURACY_METERS = 25
+// 25 m terlalu ketat untuk HP kelas menengah di dalam kabin truk: banyak titik terbuang.
+const MAX_ACCURACY_METERS = 50
+// Kecepatan hitungan di atas ini dianggap loncatan GPS, bukan gerak kendaraan.
+const MAX_SPEED_KMH = 150
 
 type LastPoint = { lat: number; lng: number; at: number }
 
@@ -30,6 +33,7 @@ TaskManager.defineTask<TaskData>(TASK_NAME, async ({ data, error }) => {
     const here = accurate || !last ? { lat: point.coords.latitude, lng: point.coords.longitude } : { lat: last.lat, lng: last.lng }
     if (!accurate && !heartbeatDue) continue
     if (last && !heartbeatDue && distanceMeters(last, here) < MOVE_METERS) continue
+    const speedKmh = pointSpeedKmh(point, last, here)
     last = { ...here, at: point.timestamp }
     setKv(LAST_POINT_KEY, last)
     db.runSync(
@@ -37,12 +41,26 @@ TaskManager.defineTask<TaskData>(TASK_NAME, async ({ data, error }) => {
       tripNo,
       here.lat,
       here.lng,
-      Math.max(0, (point.coords.speed ?? 0) * 3.6),
+      speedKmh,
       new Date(point.timestamp).toISOString(),
     )
   }
   await flushLocations()
 })
+
+/**
+ * Kecepatan dari GPS; banyak HP melaporkan null/0 walau bergerak,
+ * jadi dihitung dari jarak dan waktu sejak titik sebelumnya.
+ */
+function pointSpeedKmh(point: Location.LocationObject, last: LastPoint | null, here: { lat: number; lng: number }) {
+  const reported = point.coords.speed
+  if (reported != null && reported > 0) return reported * 3.6
+  if (!last) return 0
+  const hours = (point.timestamp - last.at) / 3_600_000
+  if (hours <= 0) return 0
+  const computed = distanceMeters(last, here) / 1000 / hours
+  return computed > MAX_SPEED_KMH ? 0 : Math.round(computed * 10) / 10
+}
 
 export async function flushLocations() {
   const points = db.getAllSync<{ id: number; trip_id: string; latitude: number; longitude: number; speed_kmh: number; recorded_at: string }>(

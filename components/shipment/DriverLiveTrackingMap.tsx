@@ -10,7 +10,7 @@ import {
   type LiveDriverTrip,
   type TripPodPhoto,
 } from '@/app/(app)/shipment/actions'
-import type { RoutePoint } from './TripRouteMap'
+import type { RouteGap, RoutePoint } from './TripRouteMap'
 import { smoothRoute } from './route-smoothing'
 import { AdminEndTripButton } from './AdminEndTripButton'
 import { useAnimatedClose } from '@/components/ui/FormDialog'
@@ -50,6 +50,26 @@ function estimateSpeedKmh(reported: number | null | undefined, points: RoutePoin
 }
 
 const SIGNAL_LOST_MINUTES = 10
+// Aplikasi mengirim titik minimal tiap 5 menit selama trip; jeda lebih dari ini berarti HP berhenti melacak.
+const GPS_GAP_MINUTES = 10
+
+/** Jeda antar titik GPS asli yang lebih lama dari GPS_GAP_MINUTES. */
+function findGaps(points: RoutePoint[]): RouteGap[] {
+  const gaps: RouteGap[] = []
+  for (let i = 1; i < points.length; i++) {
+    const from = new Date(points[i - 1].recorded_at).getTime()
+    const to = new Date(points[i].recorded_at).getTime()
+    if (to - from > GPS_GAP_MINUTES * 60_000) gaps.push({ from: points[i - 1].recorded_at, to: points[i].recorded_at })
+  }
+  return gaps
+}
+
+function gapLabel(gap: RouteGap) {
+  const time = (value: string) => new Date(value).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' })
+  const minutes = Math.round((new Date(gap.to).getTime() - new Date(gap.from).getTime()) / 60_000)
+  const duration = minutes >= 60 ? `${Math.floor(minutes / 60)} jam ${minutes % 60} menit` : `${minutes} menit`
+  return `${time(gap.from)}–${time(gap.to)} (${duration})`
+}
 const STATIONARY_METERS = 60
 const STATIONARY_MINUTES = 5
 
@@ -169,6 +189,7 @@ export default function DriverLiveTrackingMap() {
   const movement = returning && baseMovement ? { ...baseMovement, label: `Kembali ke gudang · ${baseMovement.label}` } : baseMovement
   const [showRaw, setShowRaw] = useState(false)
   const displayPoints = showRaw ? routePoints : smoothRoute(routePoints)
+  const gaps = findGaps(routePoints)
 
   return (
     <div className="space-y-4">
@@ -224,11 +245,25 @@ export default function DriverLiveTrackingMap() {
               points={displayPoints}
               speedKmh={speedKmh}
               destinations={selectedTrip.destinations}
+              gaps={gaps}
             />
           </div>
+          {gaps.length > 0 && (
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">HP driver tidak mengirim lokasi {gaps.length}× selama trip</p>
+                <p className="mt-0.5 text-[13px]">
+                  {gaps.slice(0, 4).map(gapLabel).join(' · ')}{gaps.length > 4 ? ` · +${gaps.length - 4} lagi` : ''}.
+                  Garis putus-putus abu-abu di peta hanya menyambung dua titik, bukan jalan yang dilalui.
+                  Biasanya karena izin lokasi belum &quot;Izinkan sepanjang waktu&quot;, baterai aplikasi dibatasi, atau aplikasi ditutup.
+                </p>
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-start justify-between gap-3">
             <p className="text-xs text-slate-500">
-              Titik merah: posisi terakhir driver. Garis terakota: jalur yang sudah dilalui
+              Titik merah: posisi terakhir driver. Garis terakota: jalur yang sudah dilalui{gaps.length ? '; putus-putus abu-abu: tanpa data GPS' : ''}
               {showRaw ? ` (${routePoints.length} titik asli GPS)` : ` (dihaluskan dari ${routePoints.length} titik GPS)`}.
               Titik cokelat: tujuan yang punya koordinat, hijau jika sudah selesai.
             </p>

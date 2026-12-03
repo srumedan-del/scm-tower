@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useTrips } from '../../src/hooks'
 import { enqueue } from '../../src/queue'
-import { startTracking } from '../../src/tracker'
+import { resumeTracking, startTracking } from '../../src/tracker'
+import { TrackingSetupCard } from '../../src/TrackingSetupCard'
 import { promptTrackingSetup } from '../../src/device-check'
-import { dropPoints, isStopDone, nextStop, planDistance, vehicleLabel, type DropPoint, type Stop } from '../../src/trips'
+import { dropPoints, isHelperTrip, isStopDone, nextStop, planDistance, vehicleLabel, type DropPoint, type Stop } from '../../src/trips'
 import { ActionTile, Button, Card, ErrorText, Field, InfoRow, Notice, ProgressBar, Screen, SectionTitle, StatusPill, notifySaved } from '../../src/ui'
 import { colors, radius } from '../../src/theme'
 
@@ -78,6 +79,10 @@ export default function TripScreen() {
   // Urutan titik tujuan yang diatur driver sebelum mulai (key drop point).
   const [order, setOrder] = useState<string[] | null>(null)
 
+  // Driver membuka trip yang berjalan: hidupkan lagi pelacakan bila Android sempat menghentikannya.
+  const resumeFor = trip?.started_at && !isHelperTrip(trip) ? trip.trip_no : null
+  useEffect(() => { if (resumeFor) void resumeTracking(resumeFor) }, [resumeFor])
+
   if (!trip) return <Screen><Text style={styles.meta}>Trip tidak ditemukan.</Text></Screen>
 
   const basePoints = dropPoints(trip.stops)
@@ -136,13 +141,17 @@ export default function TripScreen() {
   }
 
   const started = Boolean(trip.started_at)
+  // Helper: lihat trip, isi POD dan biaya; Start/End Trip dan urutan tujuan oleh driver.
+  const helper = isHelperTrip(trip)
   const next = nextStop(trip)
   const done = trip.stops.filter(isStopDone).length
   const allDone = !next
   const vehicle = vehicleLabel(trip)
   const encodedTrip = encodeURIComponent(tripNo)
 
-  const footer = !started ? (
+  const footer = helper ? (
+    started && next ? <Button label={`Ke Tujuan Berikutnya: ${next.customer_name ?? next.reference_no}`} onPress={() => router.push(`/stop/${next.id}`)} /> : null
+  ) : !started ? (
     <>
       <Field label="KM awal (odometer)" value={odometer} onChangeText={setOdometer} keyboardType="number-pad" placeholder={trip.last_odometer != null ? `Minimal ${trip.last_odometer.toLocaleString('id-ID')}` : 'Contoh 125430'} />
       {error ? <ErrorText>{error}</ErrorText> : null}
@@ -171,8 +180,11 @@ export default function TripScreen() {
         {!started && trip.last_odometer != null ? <InfoRow icon="speedometer-outline" label="KM terakhir" value={`${trip.last_odometer.toLocaleString('id-ID')} KM`} /> : null}
       </Card>
 
-      {!started && <Notice>Atur urutan tujuan dengan tombol panah, periksa kendaraan dan muatan, lalu isi KM awal untuk memulai trip.</Notice>}
-      {started && allDone && <Notice tone="success">Semua tujuan selesai. Mampir ke SPBU terakhir untuk isi BBM dan tekan Catat BBM di SPBU, lalu kembali ke gudang SRU dan tutup trip dengan KM akhir.</Notice>}
+      {helper && !started && <Notice>Anda helper di trip ini. Tunggu driver memulai trip; setelah itu Anda bisa mengisi POD, gagal kirim, dan biaya.</Notice>}
+      {helper && started && allDone && <Notice tone="success">Semua tujuan selesai. Driver akan menutup trip dengan KM akhir di gudang SRU.</Notice>}
+      {!helper && !started && <Notice>Atur urutan tujuan dengan tombol panah, periksa kendaraan dan muatan, lalu isi KM awal untuk memulai trip.</Notice>}
+      {!helper && started && <TrackingSetupCard />}
+      {!helper && started && allDone && <Notice tone="success">Semua tujuan selesai. Mampir ke SPBU terakhir untuk isi BBM dan tekan Catat BBM di SPBU, lalu kembali ke gudang SRU dan tutup trip dengan KM akhir.</Notice>}
 
       {started && (
         <View style={styles.actions}>
@@ -183,7 +195,7 @@ export default function TripScreen() {
       )}
 
       <SectionTitle hint={started ? 'Ketuk untuk detail' : `${points.length} drop point · ${trip.stops.length} PSS/SJ`}>Urutan pengiriman</SectionTitle>
-      {!started ? (
+      {!started && !helper ? (
         <View>
           {points.map((point, index) => (
             <DropPointRow key={point.key} point={point} index={index} total={points.length} onMove={delta => move(index, delta)} />

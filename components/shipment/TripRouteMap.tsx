@@ -6,6 +6,38 @@ import 'leaflet/dist/leaflet.css'
 
 export type RoutePoint = { latitude: number; longitude: number; recorded_at: string }
 export type RouteDestination = { name: string; latitude: number; longitude: number; done: boolean }
+/** Rentang waktu ketika HP tidak mengirim lokasi (dihitung dari titik GPS asli). */
+export type RouteGap = { from: string; to: string }
+
+const wibTime = (value: string) => new Date(value).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' })
+
+/**
+ * Pecah jalur menjadi bagian tersambung (garis penuh) dan bagian tanpa data GPS (garis putus-putus),
+ * supaya garis lurus antar dua titik yang berjauhan tidak terbaca sebagai jalan yang dilalui.
+ */
+function splitByGaps(points: RoutePoint[], gaps: RouteGap[]) {
+  const solid: [number, number][][] = []
+  const missing: { positions: [number, number][]; label: string }[] = []
+  let current: [number, number][] = []
+  const position = (point: RoutePoint) => [point.latitude, point.longitude] as [number, number]
+  points.forEach((point, index) => {
+    if (index === 0) { current.push(position(point)); return }
+    const prev = points[index - 1]
+    const fromAt = new Date(prev.recorded_at).getTime()
+    const toAt = new Date(point.recorded_at).getTime()
+    const gap = gaps.find(item => new Date(item.from).getTime() >= fromAt && new Date(item.to).getTime() <= toAt)
+    if (gap) {
+      if (current.length > 1) solid.push(current)
+      const minutes = Math.round((new Date(gap.to).getTime() - new Date(gap.from).getTime()) / 60_000)
+      missing.push({ positions: [position(prev), position(point)], label: `Tidak ada data GPS ${wibTime(gap.from)}–${wibTime(gap.to)} (${minutes} menit)` })
+      current = [position(point)]
+    } else {
+      current.push(position(point))
+    }
+  })
+  if (current.length > 1) solid.push(current)
+  return { solid, missing }
+}
 
 const MEDAN: [number, number] = [3.5952, 98.6722]
 
@@ -39,8 +71,9 @@ function FitToRoute({ fitKey, positions }: { fitKey: string; positions: [number,
   return null
 }
 
-export default function TripRouteMap({ tripId, points, destinations, speedKmh, className = 'h-[420px]' }: {
+export default function TripRouteMap({ tripId, points, destinations, speedKmh, gaps = [], className = 'h-[420px]' }: {
   className?: string
+  gaps?: RouteGap[]
   speedKmh?: number
   tripId: string
   points: RoutePoint[]
@@ -48,6 +81,7 @@ export default function TripRouteMap({ tripId, points, destinations, speedKmh, c
 }) {
   const path = points.map(point => [point.latitude, point.longitude] as [number, number])
   const current = path[path.length - 1]
+  const { solid, missing } = splitByGaps(points, gaps)
   const all = [...path, ...destinations.map(destination => [destination.latitude, destination.longitude] as [number, number])]
 
   return (
@@ -55,7 +89,14 @@ export default function TripRouteMap({ tripId, points, destinations, speedKmh, c
       <BaseTiles />
       <FitToRoute fitKey={`${tripId}:${path.length > 0}:${destinations.length}`} positions={all} />
 
-      {path.length > 1 && <Polyline positions={path} pathOptions={{ color: '#C96442', weight: 4, opacity: 0.85 }} />}
+      {solid.map((segment, index) => (
+        <Polyline key={`solid-${index}`} positions={segment} pathOptions={{ color: '#C96442', weight: 4, opacity: 0.85 }} />
+      ))}
+      {missing.map((segment, index) => (
+        <Polyline key={`gap-${index}`} positions={segment.positions} pathOptions={{ color: '#64748B', weight: 3, opacity: 0.8, dashArray: '6 8' }}>
+          <Tooltip sticky>{segment.label}</Tooltip>
+        </Polyline>
+      ))}
       {path.slice(0, -1).map((position, index) => (
         <CircleMarker key={index} center={position} radius={3} pathOptions={{ color: '#C96442', fillColor: '#ffffff', fillOpacity: 1, weight: 1.5 }}>
           <Tooltip>{new Date(points[index].recorded_at).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta' })}</Tooltip>
