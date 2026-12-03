@@ -1,6 +1,6 @@
 import { decodeDriverSession, encodeDriverSession, type DriverSession } from '@/lib/driverAuth'
 import {
-  DriverAccessError, DriverInputError, assertTripOwned, recordAppVersion, authenticateDriver, changeDefaultPin, changeDriverPin, checkEndTripLocation, finishTrip,
+  DriverAccessError, DriverInputError, assertTripDriver, recordAppVersion, authenticateDriver, changeDefaultPin, changeDriverPin, checkEndTripLocation, finishTrip,
   getTripClosingSummary, getTripCostDetails, isDriverActive, listDriverTripHistory, listDriverTrips, pinLockedMessage, recordExpense, recordFuel, saveLocations,
   startTrip, storeDriverImage, submitFailedDelivery, submitPod, updateDeliverySequence,
 } from '@/lib/driver-service'
@@ -102,7 +102,7 @@ export async function POST(request: Request, context: Context) {
         return json({ summary: await finishTrip(session.id, String(body.trip_id), body.odometer_end == null ? null : Number(body.odometer_end), positionFrom(body)) })
       case 'trip-finish-check':
         // Aplikasi bisa memanggil ini untuk menonaktifkan tombol End Trip saat di luar radius gudang.
-        await assertTripOwned(String(body.trip_id), session.id)
+        await assertTripDriver(String(body.trip_id), session.id, 'mengakhiri trip')
         return json(await checkEndTripLocation(session.id, String(body.trip_id), positionFrom(body)))
       case 'fuel':
         await recordFuel(session.id, body)

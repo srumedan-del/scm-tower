@@ -4,7 +4,7 @@ import { nowWibInput } from '@/lib/wib-time'
 import { DialogShell, DialogHeader, dialogBodyClass, dialogFooterClass, dialogCancelClass, dialogPrimaryClass, FormField as Field, DialogCancelButton } from '@/components/ui/FormDialog'
 import { useState, useTransition, useEffect } from 'react'
 import {
-  bulkCreateShipments, generateTripId, getShipmentTMSOptions,
+  bulkCreateShipments, generateTripId, getLastHelperForDriver, getShipmentTMSOptions,
   type UntrackedPssRow, type DriverOption, type RouteOption, type VehicleOption,
 } from '@/app/(app)/shipment/actions'
 import { getVendors, type VendorRow } from '@/app/(app)/vendor/actions'
@@ -46,6 +46,7 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
     vehicle_type:    '',
     vehicle_id:      null as number | null,
     driver_id:       null as number | null,
+    helper_id:       null as number | null,
     // Driver (manual untuk eksternal)
     driver_name_ext: '',
     // Rute & trip
@@ -119,7 +120,19 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
       driver_name_ext: mode === 'Internal' ? '' : current.driver_name_ext,
       vehicle_id: mode === 'Eksternal' ? null : current.vehicle_id,
       driver_id: mode === 'Eksternal' ? null : current.driver_id,
+      helper_id: mode === 'Eksternal' ? null : current.helper_id,
     }))
+  }
+
+  // Helper otomatis = helper terakhir yang dipasangkan dengan driver ini (tetap bisa diganti).
+  async function onDriverChange(value: string) {
+    const driverId = value ? Number(value) : null
+    up('driver_id', driverId)
+    if (!driverId) return
+    try {
+      const helperId = await getLastHelperForDriver(driverId)
+      setForm(current => current.driver_id === driverId ? { ...current, helper_id: helperId } : current)
+    } catch { /* opsional */ }
   }
 
   function onInternalVehicleChange(id: string) {
@@ -164,7 +177,7 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
           driver_name_ext: form.shipment_mode === 'Eksternal' ? form.driver_name_ext.trim().toUpperCase() : null,
           vehicle_id:      form.shipment_mode === 'Internal' ? form.vehicle_id : null,
           driver_id:       form.shipment_mode === 'Internal' ? form.driver_id : null,
-          helper_id:       null,
+          helper_id:       form.shipment_mode === 'Internal' ? form.helper_id : null,
           route_id:        form.route_id,
           trip_id:         form.trip_id || null,
           cost_model:      form.shipment_mode === 'Internal' ? 'Internal' : form.cost_model,
@@ -272,10 +285,17 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
               </select>
             </Field>
             <Field label="Driver">
-              <select value={form.driver_id ?? ''} onChange={e => up('driver_id', e.target.value ? Number(e.target.value) : null)} className="inp">
+              <select value={form.driver_id ?? ''} onChange={e => void onDriverChange(e.target.value)} className="inp">
                 <option value="">— Pilih Driver —</option>
                 {allCrew.filter(crew => crew.role === 'Driver' || !crew.role).map(driver => <option key={driver.id} value={driver.id}>{driver.driver_name}</option>)}
               </select>
+            </Field>
+            <Field label="Helper (opsional)">
+              <select value={form.helper_id ?? ''} onChange={e => up('helper_id', e.target.value ? Number(e.target.value) : null)} className="inp">
+                <option value="">— Tanpa Helper —</option>
+                {allCrew.filter(crew => crew.role === 'Helper' && crew.id !== form.driver_id).map(helper => <option key={helper.id} value={helper.id}>{helper.driver_name}</option>)}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">Helper ikut melihat trip ini di aplikasi driver dan bisa mengisi POD serta biaya.</p>
             </Field>
           </Section>
           )}

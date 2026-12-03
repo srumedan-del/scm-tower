@@ -1535,6 +1535,20 @@ export async function confirmDelivery(trackingId: number, deliveryTime: string) 
   }
 }
 
+/** Helper terakhir yang dipasangkan dengan driver (untuk mengisi otomatis form Buat Shipment). */
+export async function getLastHelperForDriver(driverId: number): Promise<number | null> {
+  await requireAuthenticatedUser()
+  const { data, error } = await supabaseAdmin
+    .from('shipment_tracking')
+    .select('helper_id')
+    .eq('driver_id', driverId)
+    .not('helper_id', 'is', null)
+    .order('id', { ascending: false })
+    .limit(1)
+  if (error) return null
+  return data?.[0]?.helper_id != null ? Number(data[0].helper_id) : null
+}
+
 // ─── Assign Trip (multi-drop) ─────────────────────────────────────────────────
 
 export type TripAssignment = {

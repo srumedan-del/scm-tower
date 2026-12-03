@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { getDriver } from '../../src/api'
 import { useTrips } from '../../src/hooks'
-import { consumeGreeting, getCachedTrips, greeting, isStopDone, nextStop, refreshTrips, taskSummary, vehicleLabel, type Trip } from '../../src/trips'
+import { consumeGreeting, getCachedTrips, greeting, isHelperTrip, isStopDone, nextStop, refreshTrips, taskSummary, vehicleLabel, type Trip } from '../../src/trips'
 import { ErrorText, ProgressBar } from '../../src/ui'
 import { resumeTracking } from '../../src/tracker'
 import { TrackingSetupCard } from '../../src/TrackingSetupCard'
@@ -51,12 +51,15 @@ function TripCard({ trip, onOpen }: { trip: Trip; onOpen: () => void }) {
   const next = nextStop(trip)
   const started = Boolean(trip.started_at)
   const finished = started && !next
+  const helper = isHelperTrip(trip)
   const state = finished
-    ? { label: 'Siap ditutup', color: colors.success, bg: colors.successSoft }
+    ? { label: helper ? 'Menunggu driver menutup' : 'Siap ditutup', color: colors.success, bg: colors.successSoft }
     : started
       ? { label: 'Berjalan', color: colors.navy, bg: colors.infoSoft }
-      : { label: 'Belum dimulai', color: colors.warning, bg: colors.warningSoft }
-  const cta = finished ? 'Tutup Trip' : started ? 'Lanjutkan Pengiriman' : 'Mulai Trip'
+      : { label: helper ? 'Menunggu driver' : 'Belum dimulai', color: colors.warning, bg: colors.warningSoft }
+  const cta = helper
+    ? (started && !finished ? 'Lanjutkan Pengiriman' : 'Lihat Trip')
+    : finished ? 'Tutup Trip' : started ? 'Lanjutkan Pengiriman' : 'Mulai Trip'
 
   return (
     <Pressable accessibilityRole="button" onPress={onOpen} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
@@ -98,7 +101,8 @@ export default function TripsScreen() {
   useEffect(() => { void getDriver().then(driver => setDriverName(driver?.driver_name ?? '')) }, [])
 
   // Trip berjalan: pastikan pelacakan lokasi aktif lagi bila Android sempat menghentikan aplikasi.
-  const activeTrip = trips.find(trip => trip.started_at)?.trip_no
+  // GPS hanya dari HP driver; helper tidak mengirim lokasi.
+  const activeTrip = trips.find(trip => trip.started_at && !isHelperTrip(trip))?.trip_no
   useEffect(() => {
     if (!activeTrip) return
     void resumeTracking(activeTrip)

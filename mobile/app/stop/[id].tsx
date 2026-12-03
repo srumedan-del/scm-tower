@@ -91,7 +91,7 @@ export default function StopScreen() {
         </Card>
       )}
 
-      {!trip.started_at && <Notice tone="warning">Mulai trip terlebih dahulu untuk menyelesaikan pengiriman ini.</Notice>}
+      {!trip.started_at && <Notice tone="warning">{trip.crew_role === 'helper' ? 'Tunggu driver memulai trip untuk menyelesaikan pengiriman ini.' : 'Mulai trip terlebih dahulu untuk menyelesaikan pengiriman ini.'}</Notice>}
 
       <SectionTitle hint={`${stop.items.length} baris · ${totalQty.toLocaleString('id-ID')} unit`}>Barang</SectionTitle>
       <Card>

@@ -159,14 +159,34 @@ export async function isDriverActive(driverId: number) {
 
 // ── Kepemilikan ───────────────────────────────────────────────────────────────
 
+/** Driver atau helper yang tercatat di pengiriman (filter PostgREST .or). */
+function crewFilter(crewId: number) {
+  const id = Number(crewId)
+  return `driver_id.eq.${id},helper_id.eq.${id}`
+}
+
+/** Trip milik awak yang login: sebagai driver atau helper (helper boleh POD, gagal kirim, dan biaya). */
 export async function assertTripOwned(tripNo: string, driverId: number) {
+  const { count, error } = await supabaseAdmin
+    .from('shipment_tracking')
+    .select('id', { count: 'exact', head: true })
+    .eq('trip_id', tripNo)
+    .or(crewFilter(driverId))
+  if (error) throw error
+  if (!count) throw new DriverAccessError('Trip ini bukan milik driver yang login')
+}
+
+/** Start/End Trip dan GPS hanya oleh driver trip, agar KM dan titik lokasi dicatat satu orang. */
+export async function assertTripDriver(tripNo: string, driverId: number, action = 'melakukan ini') {
   const { count, error } = await supabaseAdmin
     .from('shipment_tracking')
     .select('id', { count: 'exact', head: true })
     .eq('trip_id', tripNo)
     .eq('driver_id', driverId)
   if (error) throw error
-  if (!count) throw new DriverAccessError('Trip ini bukan milik driver yang login')
+  if (count) return
+  await assertTripOwned(tripNo, driverId)
+  throw new DriverAccessError(`Hanya driver trip ini yang bisa ${action}`)
 }
 
 async function getOwnedShipment(shipmentId: number, driverId: number) {
@@ -174,7 +194,7 @@ async function getOwnedShipment(shipmentId: number, driverId: number) {
     .from('shipment_tracking')
     .select('id, status, trip_id, pss_no, source_type, crossdocking_id')
     .eq('id', shipmentId)
-    .eq('driver_id', driverId)
+    .or(crewFilter(driverId))
     .maybeSingle()
   if (error) throw error
   if (!data) throw new DriverAccessError('Pengiriman ini bukan milik driver yang login')
@@ -231,9 +251,9 @@ export async function listDriverTrips(driverId: number) {
     .select(`
       id, trip_id, pss_no, source_type, crossdocking_id, customer_name, destination_city,
       destination_address, dk_lk, document_date, status, dispatch_time, delivery_time,
-      delivery_sequence, failure_reason, vehicle_id
+      delivery_sequence, failure_reason, vehicle_id, driver_id
     `)
-    .eq('driver_id', driverId)
+    .or(crewFilter(driverId))
     .not('trip_id', 'is', null)
     .gte('document_date', since)
     .order('delivery_sequence', { ascending: true, nullsFirst: false })
@@ -305,6 +325,8 @@ export async function listDriverTrips(driverId: number) {
     const vehicleId = stops.find(row => row.trip_id === tripNo && row.vehicle_id != null)?.vehicle_id
     return {
       trip_no: tripNo,
+      // Peran awak yang login di trip ini; helper tidak bisa Start/End Trip (aplikasi menyembunyikan tombolnya).
+      crew_role: stops.some(row => row.trip_id === tripNo && Number(row.driver_id) === Number(driverId)) ? 'driver' : 'helper',
       started_at: trip?.started_at ?? null,
       odometer_start: trip?.odometer_start ?? null,
       last_odometer: vehicleId != null ? odometers.get(Number(vehicleId))?.km ?? null : null,
@@ -344,7 +366,7 @@ export async function listDriverTripHistory(driverId: number) {
   const { data, error } = await supabaseAdmin
     .from('shipment_tracking')
     .select('id, trip_id, pss_no, crossdocking_id, customer_name, destination_city, document_date, status, delivery_time, failure_reason')
-    .eq('driver_id', driverId)
+    .or(crewFilter(driverId))
     .not('trip_id', 'is', null)
     .gte('document_date', since)
     .order('id', { ascending: true })
@@ -459,7 +481,7 @@ export async function startTrip(driverId: number, tripNo: string, odometerStartI
   const personal = await isPersonalVehicleTrip(tripNo)
   const odometerStart = personal ? null : odometerStartInput
   if (!personal && (!Number.isInteger(odometerStart) || (odometerStart as number) < 0)) throw new DriverInputError('Odometer awal tidak valid')
-  await assertTripOwned(tripNo, driverId)
+  await assertTripDriver(tripNo, driverId, 'memulai trip')
   const trip = await ensureTripRecord(tripNo, driverId)
   if (trip.started_at) return { started_at: trip.started_at }
 
@@ -517,7 +539,7 @@ export async function finishTrip(driverId: number, tripNo: string, odometerEndIn
   const personal = await isPersonalVehicleTrip(tripNo)
   const odometerEnd = personal ? null : odometerEndInput
   if (!personal && (!Number.isInteger(odometerEnd) || (odometerEnd as number) < 0)) throw new DriverInputError('Odometer akhir tidak valid')
-  await assertTripOwned(tripNo, driverId)
+  await assertTripDriver(tripNo, driverId, 'mengakhiri trip')
   const trip = await ensureTripRecord(tripNo, driverId)
   if (trip.completed_at) return getTripClosingSummary(driverId, tripNo)
   if (odometerEnd != null && trip.odometer_start != null && odometerEnd < trip.odometer_start) {
@@ -888,7 +910,7 @@ export type LocationPoint = {
 
 export async function saveLocations(driverId: number, points: LocationPoint[]) {
   const tripNos = [...new Set(points.map(point => point.trip_id))]
-  for (const tripNo of tripNos) await assertTripOwned(tripNo, driverId)
+  for (const tripNo of tripNos) await assertTripDriver(tripNo, driverId, 'mengirim lokasi GPS')
 
   const { error } = await supabaseAdmin.from('driver_location_logs').upsert(
     points.map(point => ({

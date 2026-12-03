@@ -26,8 +26,12 @@ export type Trip = {
   last_odometer?: number | null
   vehicle?: { vehicle_no: string; vehicle_type: string | null } | null
   personal_vehicle?: boolean
+  /** Peran awak yang login di trip ini. Helper hanya mengisi POD, gagal kirim, dan biaya; Start/End Trip oleh driver. */
+  crew_role?: 'driver' | 'helper'
   stops: Stop[]
 }
+
+export const isHelperTrip = (trip: Trip) => trip.crew_role === 'helper'
 
 /** Gudang SRU Medan (sama dengan lib/sru-depot.ts di server). End trip hanya dalam radius ini. */
 export const SRU_DEPOT = { lat: 3.60357, lng: 98.62717, radiusMeters: 500 }
