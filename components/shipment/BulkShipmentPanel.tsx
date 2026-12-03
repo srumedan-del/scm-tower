@@ -1,6 +1,6 @@
 'use client'
 
-import { nowWibInput } from '@/lib/wib-time'
+import { nowWibInput, wibToday } from '@/lib/wib-time'
 import { DialogShell, DialogHeader, dialogBodyClass, dialogFooterClass, dialogCancelClass, dialogPrimaryClass, FormField as Field, DialogCancelButton } from '@/components/ui/FormDialog'
 import { useState, useTransition, useEffect } from 'react'
 import {
@@ -19,8 +19,8 @@ type Props = {
   onSaved: () => void
 }
 
-async function genTripId(): Promise<string> {
-  return generateTripId()
+async function genTripId(tripDate?: string): Promise<string> {
+  return generateTripId(tripDate)
 }
 
 const VEHICLE_TYPES = ['CDD', 'CDD-L', 'CDE', 'CDE-L', 'FUSO', 'TRONTON', 'BOX', 'PICKUP', 'L300', 'ENGKEL', 'LAINNYA']
@@ -57,6 +57,23 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
     status:          'Draft' as 'Draft' | 'Dispatched',
     dispatch_time:   nowWibInput(),
   })
+
+  // Tanggal trip: hari ini, atau mundur bila admin terlambat membuat trip.
+  const today = wibToday()
+  const [tripDate, setTripDate] = useState(today)
+  // Trip tidak bisa berangkat sebelum dokumen PSS terbaru dibuat.
+  const minTripDate = selectedPss.map(pss => String(pss.document_date ?? '').slice(0, 10)).filter(Boolean).sort().at(-1) ?? ''
+  const backdated = tripDate !== today
+
+  async function onTripDateChange(value: string) {
+    setTripDate(value)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return
+    // Nomor trip mengikuti bulan tanggal trip (TRIP-YYMM-…).
+    const prefix = `TRIP-${value.slice(2, 4)}${value.slice(5, 7)}-`
+    if (form.trip_id.startsWith(prefix)) return
+    up('trip_id', '')
+    try { up('trip_id', await genTripId(value)) } catch { /* tetap kosong, dibuat ulang saat simpan */ }
+  }
 
   const [saving, startSaving] = useTransition()
   const [err, setErr]         = useState<string | null>(null)
@@ -163,6 +180,9 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
       if (form.shipment_mode === 'Internal' && !form.vehicle_id) { setErr('Armada internal wajib dipilih'); return }
       if (form.shipment_mode === 'Internal' && !form.driver_id) { setErr('Driver wajib dipilih'); return }
       if (form.shipment_mode === 'Internal' && !form.route_id) { setErr('Rute wajib dipilih'); return }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tripDate)) { setErr('Tanggal trip wajib diisi'); return }
+      if (tripDate > today) { setErr('Tanggal trip tidak boleh setelah hari ini'); return }
+      if (minTripDate && tripDate < minTripDate) { setErr(`Tanggal trip tidak boleh sebelum tanggal dokumen PSS (${minTripDate})`); return }
       if (form.status === 'Dispatched' && !/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/.test(form.dispatch_time)) {
         setErr('Tanggal dan jam dispatch harus diisi dengan format yang benar')
         return
@@ -182,8 +202,9 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
           trip_id:         form.trip_id || null,
           cost_model:      form.shipment_mode === 'Internal' ? 'Internal' : form.cost_model,
           status:          'In Transit',
-          // Both shipment modes start when the create button is processed.
+          // Hari ini: berangkat saat tombol ditekan. Tanggal lampau: server memakai tanggal itu jam 08.00 WIB.
           dispatch_time:   new Date().toISOString(),
+          trip_date:       tripDate,
         })
         onClose(); onSaved(); void showSuccess({ title: 'Shipment berhasil dibuat' })
       } catch (e: any) {
@@ -231,12 +252,29 @@ export default function BulkShipmentPanel({ selectedPss, onClose, onSaved }: Pro
             </div>
           </Section>
 
-          {/* Trip ID — auto-generated, read only */}
-          <Field label="Trip ID">
-            <div className="inp select-all bg-gray-50 text-gray-600">
-              {form.trip_id || <span className="text-gray-400 italic">Generating...</span>}
-            </div>
-          </Field>
+          {/* Trip ID — auto-generated, read only; tanggal trip bisa dimundurkan */}
+          <div className="grid gap-3 min-[480px]:grid-cols-2">
+            <Field label="Trip ID">
+              <div className="inp select-all bg-gray-50 text-gray-600">
+                {form.trip_id || <span className="text-gray-400 italic">Generating...</span>}
+              </div>
+            </Field>
+            <Field label="Tanggal trip">
+              <input
+                type="date"
+                value={tripDate}
+                min={minTripDate || undefined}
+                max={today}
+                onChange={event => void onTripDateChange(event.target.value)}
+                className="inp"
+              />
+            </Field>
+          </div>
+          {backdated && /^\d{4}-\d{2}-\d{2}$/.test(tripDate) && (
+            <p className="-mt-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-900">
+              Trip mundur: shipment dicatat dibuat dan berangkat {new Date(`${tripDate}T00:00:00+07:00`).toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric' })} jam 08.00 WIB.
+            </p>
+          )}
 
           {form.shipment_mode === 'Eksternal' ? <>
           {/* ── Vendor ── */}

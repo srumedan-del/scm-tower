@@ -7,6 +7,7 @@ import { inferDkLk, ensureCustomerMaster } from '@/lib/dklk'
 import { PERSONAL_VEHICLE_TYPE } from '@/lib/personal-vehicle'
 import { getChargeOnlyPss } from '@/lib/charge-only-pss'
 import { carryOverRange, monthSelectionRange } from '@/lib/data-period'
+import { wibToday } from '@/lib/wib-time'
 
 export type ShipmentTrackingRow = {
   id: number
@@ -1607,6 +1608,8 @@ export type BulkShipmentPayload = {
   cost_model:     'Internal' | 'Retail' | 'Trucking' | null
   status:         'Draft' | 'Dispatched' | 'In Transit'
   dispatch_time:  string | null
+  /** Tanggal trip (YYYY-MM-DD, WIB). Untuk trip yang terlambat dibuat admin; kosong = sekarang. */
+  trip_date?:     string | null
 }
 
 export async function lookupCustomerDkLk(customerName: string): Promise<string | null> {
@@ -1622,12 +1625,11 @@ export async function lookupCustomerDkLk(customerName: string): Promise<string |
   return (data as any)?.dk_lk ?? null
 }
 
-export async function generateTripId(): Promise<string> {
+/** Nomor trip berikutnya untuk bulan tanggal trip (default hari ini WIB), mis. TRIP-2612-0005. */
+export async function generateTripId(tripDate?: string | null): Promise<string> {
   await requireAuthenticatedUser()
-  const now = new Date()
-  const yy  = String(now.getFullYear()).slice(2)
-  const mm  = String(now.getMonth() + 1).padStart(2, '0')
-  const prefix = `TRIP-${yy}${mm}-`
+  const date = tripDate && /^\d{4}-\d{2}-\d{2}$/.test(tripDate) ? tripDate : wibToday()
+  const prefix = `TRIP-${date.slice(2, 4)}${date.slice(5, 7)}-`
 
   // Ambil semua trip_id bulan ini dan cari nomor urut tertinggi secara numerik
   const { data } = await supabaseAdmin
@@ -1643,6 +1645,22 @@ export async function generateTripId(): Promise<string> {
     if (!isNaN(n) && n > maxNum) maxNum = n
   }
   return `${prefix}${String(maxNum + 1).padStart(4, '0')}`
+}
+
+/**
+ * Waktu dibuat/berangkat trip. Hari ini = saat tombol ditekan; tanggal lampau (admin terlambat membuat trip)
+ * = tanggal itu jam 08.00 WIB. Tidak boleh setelah hari ini atau sebelum tanggal dokumen PSS.
+ */
+function resolveTripTime(tripDate: string | null | undefined, pssRows: UntrackedPssRow[]) {
+  const today = wibToday()
+  if (!tripDate || tripDate === today) return new Date().toISOString()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tripDate)) throw new Error('Tanggal trip tidak valid.')
+  if (tripDate > today) throw new Error('Tanggal trip tidak boleh setelah hari ini.')
+  const latestDocument = pssRows.map(row => String(row.document_date ?? '').slice(0, 10)).filter(Boolean).sort().at(-1)
+  if (latestDocument && tripDate < latestDocument) {
+    throw new Error(`Tanggal trip tidak boleh sebelum tanggal dokumen PSS terbaru (${latestDocument}).`)
+  }
+  return new Date(`${tripDate}T08:00:00+07:00`).toISOString()
 }
 
 export async function bulkCreateShipments(payload: BulkShipmentPayload): Promise<number> {
@@ -1695,7 +1713,7 @@ export async function bulkCreateShipments(payload: BulkShipmentPayload): Promise
   const internalRowCount = payload.pssRows.length || 1
   const estimatedBbmPerShipment = internalEstimate ? Math.round(internalEstimate.estimated_bbm_rupiah / internalRowCount) : null
   const estimatedOverheadPerShipment = internalEstimate ? Math.round(internalEstimate.biaya_overhead_flat / internalRowCount) : null
-  const processTime = new Date().toISOString()
+  const processTime = resolveTripTime(payload.trip_date, payload.pssRows)
 
   const rows = payload.pssRows.map(pss => ({
     source_type:            pss.source_type,
