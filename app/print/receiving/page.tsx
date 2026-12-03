@@ -125,18 +125,18 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
             </table>
 
             <table className="ptr-list">
-              {/* Lebar kolom tetap agar tabel pas di A4 portrait (186 mm). */}
+              {/* Lebar kolom tetap agar tabel pas di A4 landscape (273 mm). */}
               <colgroup>
-                <col style={{ width: '4%' }} />
-                <col style={{ width: '9%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '13%' }} />
+                <col style={{ width: '3%' }} />
+                <col style={{ width: '8%' }} />
+                <col style={{ width: '12%' }} />
                 <col style={{ width: '11%' }} />
                 <col style={{ width: '15%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '9%' }} />
+                <col style={{ width: '20%' }} />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '8%' }} />
                 <col style={{ width: '4%' }} />
-                <col style={{ width: '9%' }} />
+                <col style={{ width: '8%' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -197,14 +197,14 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
       </section>
 
       <style>{`
-        @page { size: A4 portrait; margin: 12mm; }
+        @page { size: A4 landscape; margin: 12mm; }
         body { background: #f1f1f1; }
         .rc-print { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 8.5pt; padding: 16px; }
-        .rc-print .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 auto 12px; max-width: 186mm; }
+        .rc-print .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 auto 12px; max-width: 273mm; }
         .rc-print .toolbar label { display: flex; gap: 6px; align-items: center; font-size: 10pt; }
         .rc-print .toolbar input, .rc-print .toolbar button { font: inherit; font-size: 10pt; padding: 6px 10px; border-radius: 8px; border: 1px solid #999; background: #fff; }
         .rc-print .toolbar button { cursor: pointer; }
-        .rc-print .sheet { background: #fff; max-width: 186mm; margin: 0 auto 16px; padding: 10mm; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+        .rc-print .sheet { background: #fff; max-width: 273mm; margin: 0 auto 16px; padding: 10mm; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
         .rc-print .head { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 8px; }
         .rc-print h1 { font-size: 14pt; margin: 0; }
         .rc-print .sub { margin: 2px 0 0; color: #555; font-size: 9pt; }
@@ -215,15 +215,15 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
         .rc-print .summary span { display: block; color: #555; font-size: 7.5pt; }
         .rc-print .summary strong { font-size: 10.5pt; }
         .rc-print .ptr-list { width: 100%; border-collapse: collapse; table-layout: fixed; }
-        .rc-print .ptr-list th, .rc-print .ptr-list td { border: 1px solid #555; padding: 2px 3px; vertical-align: top; font-size: 7.5pt; overflow-wrap: anywhere; }
-        .rc-print .ptr-list th { background: #e9e9e9; text-align: left; font-size: 8pt; }
+        .rc-print .ptr-list th, .rc-print .ptr-list td { border: 1px solid #555; padding: 3px 4px; vertical-align: top; font-size: 8.5pt; overflow-wrap: anywhere; }
+        .rc-print .ptr-list th { background: #e9e9e9; text-align: left; font-size: 8.5pt; }
         .rc-print .ptr-list thead { display: table-header-group; }
         .rc-print .ptr-list tr { page-break-inside: avoid; }
         .rc-print .ptr-list tr.late td { font-weight: bold; }
         .rc-print .c { text-align: center; }
         .rc-print .r { text-align: right; white-space: nowrap; }
         .rc-print .nw { white-space: nowrap; }
-        .rc-print .ptr-list td.mono { font-family: 'Courier New', monospace; font-size: 7pt; white-space: nowrap; overflow-wrap: normal; letter-spacing: -0.2px; }
+        .rc-print .ptr-list td.mono { font-family: 'Courier New', monospace; font-size: 8pt; white-space: nowrap; overflow-wrap: normal; letter-spacing: -0.2px; }
         .rc-print .tag { display: table; margin-top: 1px; font-family: Arial, sans-serif; font-size: 7pt; border: 1px solid #555; padding: 0 2px; }
         .rc-print .note { margin: 6px 0 0; color: #444; font-size: 7.5pt; }
         .rc-print .empty { padding: 24px 0; text-align: center; color: #666; }

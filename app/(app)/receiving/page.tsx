@@ -115,7 +115,7 @@ export default async function ReceivingPage({ searchParams }: { searchParams: Pr
             target="_blank"
             rel="noopener"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
-            title="Cetak daftar penerimaan periode ini (A4 portrait)"
+            title="Cetak daftar penerimaan periode ini (A4 landscape)"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
             Print
