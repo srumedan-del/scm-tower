@@ -12,7 +12,6 @@ import { cookies } from "next/headers";
 import {
   DATA_START_DATE,
   MONTH_COOKIE,
-  carryOverLabel,
   nextMonthStart,
   resolveMonths,
 } from "@/lib/data-period";
@@ -312,14 +311,6 @@ export default async function OutboundPage({
                       : r.document_date
                         ? formatDateTime(r.document_date, false)
                         : "-"}
-                    {r.carry_over && (
-                      <span
-                        className="ml-2 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 align-middle text-[11px] font-bold text-amber-800"
-                        title="PSS bulan sebelumnya yang belum diterima customer, tetap ditampilkan agar tidak terlewat"
-                      >
-                        {carryOverLabel(r.document_date)}
-                      </span>
-                    )}
                   </td>
                   <td className="px-4 py-3 text-sm font-medium text-slate-600">
                     <PssDetailModal pssNo={pssNo} />

@@ -273,15 +273,22 @@ export default function ShipmentTMSPanel({ shipment, relatedShipments, prefillPs
           status: retailFields || form.trip_id ? 'In Transit' : form.status,
           dispatch_time: form.dispatch_time ?? null,
           created_at: form.created_at ?? null,
-          no_resi: form.no_resi?.trim() || null,
-          total_biaya_eksternal: form.total_biaya_eksternal == null
-            ? null
-            : Number(form.total_biaya_eksternal),
         }
+        // No. resi dan biaya kirim retail milik satu PSS saja: kurir (mis. JNE) memberi resi dan harga
+        // berbeda untuk tiap tujuan dan tiap koli, jadi tidak pernah disalin ke PSS lain dalam trip.
+        const editedId = shipment?.id ?? null
+        const resiFields = {
+          no_resi: form.no_resi?.trim() || null,
+          total_biaya_eksternal: form.total_biaya_eksternal == null ? null : Number(form.total_biaya_eksternal),
+        }
+        const ownResi = (row: ShipmentTrackingRow | null) => !row || row.id === editedId
+          ? resiFields
+          : { no_resi: row.no_resi ?? null, total_biaya_eksternal: row.total_biaya_eksternal ?? null }
         const rowsToUpdate = !shipment ? [null] : applyTo === 'single' ? [shipment] : tripRows
         await Promise.all(rowsToUpdate.map(row => upsertShipmentTracking({
           ...(row ?? form),
           ...sharedFields,
+          ...ownResi(row),
           notes: notesFor(row),
           // Satu trip bisa berisi PSS yang sudah Delivered; jangan ikut dimundurkan.
           status: (row ?? form).status === 'Delivered' ? 'Delivered' : sharedFields.status,
@@ -298,13 +305,7 @@ export default function ShipmentTMSPanel({ shipment, relatedShipments, prefillPs
         if (retailFields) {
           await Promise.all(rowsToUpdate
             .filter((row): row is ShipmentTrackingRow => row != null && row.id != null)
-            .map(row => updateShipmentRetailCost({
-              id: row.id,
-              no_resi: form.no_resi?.trim() || null,
-              total_biaya_eksternal: form.total_biaya_eksternal == null
-                ? null
-                : Number(form.total_biaya_eksternal),
-            })))
+            .map(row => updateShipmentRetailCost({ id: row.id, ...ownResi(row) })))
         }
         onClose()
         onSaved(); void showSuccess({
@@ -528,6 +529,11 @@ export default function ShipmentTMSPanel({ shipment, relatedShipments, prefillPs
                     placeholder="0"
                   />
                 </Field>
+                {tripRows.length > 1 && (
+                  <p className="col-span-2 -mt-1 text-xs text-slate-500">
+                    Resi dan biaya hanya disimpan untuk {shipment?.pss_no ?? 'dokumen ini'}. PSS lain dalam trip diisi masing-masing (resi dan harga tiap tujuan/koli berbeda).
+                  </p>
+                )}
                 <div className="col-span-2">
                   <Field label="Gambar Resi">
                     <ResiImageField trackingId={shipment?.id} noResi={form.no_resi} amount={form.total_biaya_eksternal} />
