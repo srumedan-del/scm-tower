@@ -638,15 +638,16 @@ export default function ShipmentPage() {
           </div>
           <div className="receiving-table-scroll data-list-scroll overflow-auto rounded-2xl border border-slate-200 bg-white shadow-xs max-h-[calc(100vh-250px)]">
             {/* 7 kolom ringkas: data yang berkaitan ditumpuk (PSS+tanggal, customer+kota, vendor+resi) agar muat tanpa geser ke samping. */}
-            <table className="w-full min-w-[960px] table-fixed text-[14px] font-sans border-collapse">
+            {/* Lebar dibagi proporsional agar kolom Customer tidak menelan sisa layar (banyak ruang kosong). */}
+            <table className="w-full min-w-[1000px] table-fixed text-[14px] font-sans border-collapse">
               <colgroup>
-                <col className="w-[150px]" />
-                <col />
-                <col className="w-[200px]" />
-                <col className="w-[135px]" />
-                <col className="w-[125px]" />
-                <col className="w-[110px]" />
-                <col className="w-[120px]" />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '26%' }} />
+                <col style={{ width: '21%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '11%' }} />
               </colgroup>
               <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50">
                 <tr className="text-[12px] font-bold uppercase tracking-wider text-slate-600">
@@ -677,7 +678,7 @@ export default function ShipmentPage() {
                     className="group cursor-pointer align-top transition-colors hover:bg-orange-50/70"
                   >
                     <td className="px-4 py-3">
-                      <div className="font-mono text-[13px] font-semibold text-slate-900">{r.pss_no ?? (r.crossdocking_id ? `CD-${r.crossdocking_id}` : '-')}</div>
+                      <div className="whitespace-nowrap font-mono text-[13px] font-semibold text-slate-900">{r.pss_no ?? (r.crossdocking_id ? `CD-${r.crossdocking_id}` : '-')}</div>
                       <div className="mt-0.5 text-[12px] text-slate-500">{r.document_date ?? '-'}<CarryOverBadge documentDate={r.document_date} selection={selectedMonth} /></div>
                     </td>
                     <td className="px-4 py-3">
