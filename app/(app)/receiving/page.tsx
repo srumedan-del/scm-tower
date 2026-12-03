@@ -4,14 +4,11 @@ import { NavSyncButton } from '@/components/shared/NavSyncButton'
 import ReceivingTable from '@/components/receiving/ReceivingTable'
 import ReceivingFilter from '@/components/receiving/ReceivingFilter'
 import { Suspense } from 'react'
+import { cookies } from 'next/headers'
+import { DATA_START_DATE, MONTH_COOKIE, nextMonthStart, resolveMonths } from '@/lib/data-period'
 
 export const dynamic = 'force-dynamic'
 
-function getNextMonthFirstDay(month: string): string {
-  const [y, m] = month.split('-').map(Number)
-  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
-  return next
-}
 
 async function getReceiving(months: string[]) {
   let query = supabase
@@ -23,9 +20,12 @@ async function getReceiving(months: string[]) {
 
   if (months.length > 0) {
     const conditions = months
-      .map((m) => `and(posting_date.gte.${m}-01,posting_date.lt.${getNextMonthFirstDay(m)})`)
+      .map((m) => `and(posting_date.gte.${m}-01,posting_date.lt.${nextMonthStart(m)})`)
       .join(',')
     query = query.or(conditions)
+  } else {
+    // "Semua" = sejak data mulai di-maintain; bulan sebelumnya lewat pilihan bulan Arsip.
+    query = query.gte('posting_date', DATA_START_DATE)
   }
 
   const { data } = await query
@@ -83,17 +83,10 @@ export default async function ReceivingPage({ searchParams }: { searchParams: Pr
     ? currentMonthStr
     : (availableMonths[0] ?? currentMonthStr)
 
+  // Penerimaan sudah ter-posting = selesai, jadi Receiving tidak punya carry-over.
   const rawMonth = sp.month
-  let months: string[] = []
-  if (rawMonth === undefined) {
-    months = [defaultMonth]
-  } else if (rawMonth === 'all') {
-    months = []
-  } else if (typeof rawMonth === 'string') {
-    months = rawMonth.split(',').filter(Boolean)
-  } else if (Array.isArray(rawMonth)) {
-    months = rawMonth.filter(Boolean)
-  }
+  const remembered = (await cookies()).get(MONTH_COOKIE)?.value ?? null
+  const months = resolveMonths(rawMonth, defaultMonth, remembered)
 
   const rows = await getReceiving(months)
   const ptrNos = rows.map((r: any) => String(r.ptr_no ?? '').trim()).filter(Boolean)
@@ -108,7 +101,7 @@ export default async function ReceivingPage({ searchParams }: { searchParams: Pr
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Suspense>
-            <ReceivingFilter months={availableMonths} defaultMonth={defaultMonth} />
+            <ReceivingFilter months={availableMonths} defaultMonth={defaultMonth} activeMonths={rawMonth === undefined ? months : undefined} />
           </Suspense>
           <NavSyncButton />
         </div>

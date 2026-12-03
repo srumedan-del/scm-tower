@@ -13,8 +13,8 @@ import {
   DATA_START_DATE,
   MONTH_COOKIE,
   carryOverLabel,
-  isMonth,
   nextMonthStart,
+  resolveMonths,
 } from "@/lib/data-period";
 
 export const dynamic = "force-dynamic";
@@ -183,12 +183,6 @@ async function getOutboundHeaders(months: string[], customer: string) {
   }).filter((row) => !row.carry_over || !DONE_STATUSES.has(row.status));
 }
 
-function monthsBetween(from: string, to: string) {
-  const out: string[] = [];
-  for (let m = from; m <= to && out.length < 24; m = nextMonthStart(m).slice(0, 7)) out.push(m);
-  return out;
-}
-
 function formatDateTime(value: string | null, includeTime = true) {
   const date = parseWib(value);
   if (!date) return "-";
@@ -224,25 +218,9 @@ export default async function OutboundPage({
     : (availableMonths[0] ?? currentMonthStr);
 
   // Tanpa ?month= pakai pilihan bulan terakhir dari halaman lain (cookie sesi), lalu bulan berjalan.
-  const remembered = (await cookies()).get(MONTH_COOKIE)?.value ?? "";
-  const rememberedMonths = remembered === "all"
-    ? []
-    : remembered.split("~").filter(isMonth);
   const rawMonth = sp.month;
-  let months: string[] = [];
-  if (rawMonth === undefined && remembered && (remembered === "all" || rememberedMonths.length)) {
-    months = rememberedMonths.length === 2 && rememberedMonths[0] !== rememberedMonths[1]
-      ? monthsBetween(rememberedMonths[0], rememberedMonths[1])
-      : rememberedMonths.slice(0, 1);
-  } else if (rawMonth === undefined) {
-    months = [defaultMonth];
-  } else if (rawMonth === "all") {
-    months = [];
-  } else if (typeof rawMonth === "string") {
-    months = rawMonth.split(",").filter(Boolean);
-  } else if (Array.isArray(rawMonth)) {
-    months = rawMonth.filter(Boolean);
-  }
+  const remembered = (await cookies()).get(MONTH_COOKIE)?.value ?? null;
+  const months = resolveMonths(rawMonth, defaultMonth, remembered);
 
   const customer =
     typeof sp.customer === "string" ? sp.customer.trim().slice(0, 100) : "";

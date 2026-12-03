@@ -2,6 +2,7 @@
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { requireAuthenticatedUser } from '@/lib/requireUser'
+import type { ShipmentTrackingRow } from '@/app/(app)/shipment/actions'
 
 export type TripRow = {
   id: number
@@ -67,6 +68,25 @@ export async function getTrips(): Promise<TripRow[]> {
 }
 
 const FINISHED_SHIPMENT_STATUSES = ['Delivered', 'Closed', 'Failed Delivery', 'Cancelled']
+
+/**
+ * Pengiriman trip yang belum selesai (belum Delivered/Closed/gagal/batal), untuk dialog End Trip admin:
+ * admin bisa mengisi POD manual satu per satu sebelum menutup trip.
+ */
+export async function getTripPendingShipments(tripNo: string): Promise<{ rows?: ShipmentTrackingRow[]; error?: string }> {
+  try {
+    await requireAuthenticatedUser()
+    const { data, error } = await supabaseAdmin
+      .from('shipment_tracking')
+      .select('*')
+      .eq('trip_id', tripNo)
+      .order('pss_no', { ascending: true })
+    if (error) throw new Error(error.message)
+    return { rows: ((data ?? []) as ShipmentTrackingRow[]).filter(row => !FINISHED_SHIPMENT_STATUSES.includes(row.status)) }
+  } catch (error: any) {
+    return { error: error?.message || 'Gagal memuat pengiriman trip' }
+  }
+}
 
 /**
  * End trip oleh admin, untuk driver yang lupa menutup trip.

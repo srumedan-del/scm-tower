@@ -11,9 +11,11 @@ type Props = {
   defaultMonth?: string
   /** Bulan yang sedang dipakai server saat URL tanpa ?month= (dari cookie pilihan terakhir). [] = Semua. */
   activeMonths?: string[]
+  /** Kotak cari customer (Outbound); Receiving tidak memakainya. */
+  showCustomerSearch?: boolean
 }
 
-export default function OutboundFilter({ months, defaultMonth, activeMonths }: Props) {
+export default function OutboundFilter({ months, defaultMonth, activeMonths, showCustomerSearch = true }: Props) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [open, setOpen] = useState(false)
@@ -147,7 +149,7 @@ export default function OutboundFilter({ months, defaultMonth, activeMonths }: P
 
   return (
     <div className="relative inline-flex items-center gap-2">
-      <div className="relative">
+      {showCustomerSearch && <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
         <input
           type="search"
@@ -170,7 +172,7 @@ export default function OutboundFilter({ months, defaultMonth, activeMonths }: P
             <X className="h-4 w-4" />
           </button>
         )}
-      </div>
+      </div>}
       <div
         ref={triggerRef}
         onClick={() => setOpen(!open)}
@@ -196,9 +198,9 @@ export default function OutboundFilter({ months, defaultMonth, activeMonths }: P
           ref={popoverRef}
           className="lux-popover fixed z-50 bg-white border border-gray-200 rounded-lg shadow-xl"
           style={{
-            top: `${(triggerRef.current?.getBoundingClientRect().bottom ?? 0) + window.scrollY + 4}px`,
-            left: `${(triggerRef.current?.getBoundingClientRect().left ?? 0) + window.scrollX}px`,
-            minWidth: `${Math.max(triggerRef.current?.getBoundingClientRect().width ?? 0, 220)}px`,
+            top: `${(triggerRef.current?.getBoundingClientRect().bottom ?? 0) + 4}px`,
+            left: `${Math.max(8, Math.min((triggerRef.current?.getBoundingClientRect().left ?? 0), window.innerWidth - Math.max(triggerRef.current?.getBoundingClientRect().width ?? 0, 260) - 8))}px`,
+            minWidth: `${Math.max(triggerRef.current?.getBoundingClientRect().width ?? 0, 260)}px`,
             maxHeight: '340px',
             overflowY: 'auto',
           }}

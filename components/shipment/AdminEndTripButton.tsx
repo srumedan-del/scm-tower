@@ -1,11 +1,13 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Flag, Loader2 } from 'lucide-react'
+import { Flag, Loader2, PackageCheck } from 'lucide-react'
 import { DialogShell, DialogHeader } from '@/components/ui/FormDialog'
 import { notify, showSuccess } from '@/lib/feedback'
-import { adminFinishTrip } from '@/app/(app)/trips/actions'
+import { adminFinishTrip, getTripPendingShipments } from '@/app/(app)/trips/actions'
+import type { ShipmentTrackingRow } from '@/app/(app)/shipment/actions'
+import PodPanel from '@/components/shipment/PodPanel'
 
 type Props = {
   tripNo: string
@@ -22,6 +24,19 @@ export function AdminEndTripButton({ tripNo, odometerStart, onDone, compact }: P
   const [reason, setReason] = useState('Driver lupa end trip')
   const [error, setError] = useState<string | null>(null)
   const [busy, startTransition] = useTransition()
+  // PSS yang belum selesai; admin mengisi POD manual dari sini sebelum End Trip.
+  const [pending, setPending] = useState<ShipmentTrackingRow[] | null>(null)
+  const [podShipment, setPodShipment] = useState<ShipmentTrackingRow | null>(null)
+
+  const loadPending = useCallback(async () => {
+    const result = await getTripPendingShipments(tripNo)
+    if (result.error) { setError(result.error); return }
+    setPending(result.rows ?? [])
+  }, [tripNo])
+
+  useEffect(() => {
+    if (open) { setPending(null); void loadPending() }
+  }, [open, loadPending])
 
   function submit() {
     const digits = km.replace(/\D/g, '')
@@ -29,6 +44,10 @@ export function AdminEndTripButton({ tripNo, odometerStart, onDone, compact }: P
     // KM akhir wajib: dipakai untuk jarak tempuh dan FCR (Surat Tugas, Shipment Cost).
     if (odometerEnd == null) {
       setError('KM akhir wajib diisi (lihat odometer kendaraan saat tiba di gudang)')
+      return
+    }
+    if (pending && pending.length > 0) {
+      setError(`Isi POD ${pending.length} PSS yang belum Delivered dulu (tombol Isi POD di atas).`)
       return
     }
     if (odometerStart != null && odometerEnd < odometerStart) {
@@ -64,10 +83,45 @@ export function AdminEndTripButton({ tripNo, odometerStart, onDone, compact }: P
         End Trip
       </button>
 
-      {open && (
+      {open && podShipment && (
+        <PodPanel
+          shipment={podShipment}
+          onClose={() => setPodShipment(null)}
+          onSaved={() => { setError(null); void loadPending() }}
+        />
+      )}
+
+      {open && !podShipment && (
         <DialogShell onClose={() => !busy && setOpen(false)} size="md">
           <DialogHeader title={`End trip ${tripNo}`} icon={Flag} subtitle="Untuk driver yang lupa menutup trip. Semua pengiriman harus sudah selesai." />
           <div className="space-y-4 p-5">
+            <div className="rounded-xl border border-slate-200">
+              <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
+                <span>PSS belum Delivered</span>
+                {pending === null
+                  ? <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-label="Memuat" />
+                  : <span className={pending.length ? 'text-red-700' : 'text-green-700'}>{pending.length ? `${pending.length} PSS` : 'Semua selesai'}</span>}
+              </div>
+              {pending && pending.length > 0 && (
+                <ul className="max-h-56 divide-y divide-slate-100 overflow-auto">
+                  {pending.map(row => (
+                    <li key={row.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="font-mono text-[13px] font-semibold text-slate-800">{row.pss_no ?? `#${row.id}`}</div>
+                        <div className="truncate text-xs text-slate-500" title={row.customer_name ?? ''}>{row.customer_name ?? '-'} · {row.status}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPodShipment(row)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                      >
+                        <PackageCheck className="h-3.5 w-3.5" aria-hidden="true" /> Isi POD
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             <label className="block">
               <span className="mb-1 block text-sm font-semibold text-slate-700">KM akhir <span className="text-red-600">*</span></span>
               <input

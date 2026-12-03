@@ -1,4 +1,5 @@
 'use server'
+import { carryOverRange, monthSelectionRange } from '@/lib/data-period'
 import { wibToday } from '@/lib/wib-time'
 
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
@@ -120,14 +121,15 @@ export async function getCrossdockings(month?: string) {
     .eq('doc_kind', 'Crossdocking') // Dokumen TOA punya halaman sendiri (/toa).
     .order('promised_delivery_date', { ascending: false })
 
-  if (month && month !== 'all') {
-    const nextMonth = getNextMonthFirstDay(month)
-    query = query
-      .gte('received_from_hq_date', `${month}-01`)
-      .lt('received_from_hq_date', nextMonth)
+  // Bulan terpilih + carry-over: Crossdocking sejak DATA_START_DATE yang belum Delivered.
+  const range = monthSelectionRange(month)
+  const carry = carryOverRange(month)
+  if (range) {
+    query = query.gte('received_from_hq_date', carry?.from ?? range.from)
+    if (range.to) query = query.lt('received_from_hq_date', range.to)
   }
 
-  const { data, error } = await query.limit(200)
+  const { data, error } = await query.limit(500)
   if (error) throw error
   const headers = (data ?? []) as CrossdockingHeader[]
   if (!headers.length) return headers
@@ -150,7 +152,7 @@ export async function getCrossdockings(month?: string) {
       : statuses.includes('Dispatched') && header.status !== 'Delivered' ? 'Dispatched'
       : header.status
     return { ...header, status }
-  })
+  }).filter(header => !(carry && String(header.received_from_hq_date ?? '').slice(0, 10) < carry.to && header.status === 'Delivered'))
 }
 
 export async function getCrossdockingById(id: number) {
@@ -279,12 +281,15 @@ export async function getPtsRecords(month?: string) {
     .order('document_date', { ascending: false, nullsFirst: false })
     .order('pts_no', { ascending: false })
 
-  if (month && month !== 'all') {
-    const nextMonth = getNextMonthFirstDay(month)
-    query = query
-      .gte('document_date', `${month}-01`)
-      .lt('document_date', nextMonth)
+  // Bulan terpilih + carry-over: PTS sejak DATA_START_DATE yang masih Menunggu Crossdocking.
+  const range = monthSelectionRange(month)
+  const carry = carryOverRange(month)
+  if (range) {
+    query = query.gte('document_date', carry?.from ?? range.from)
+    if (range.to) query = query.lt('document_date', range.to)
   }
+  const keep = (record: PtsRecord) =>
+    !(carry && String(record.document_date ?? '').slice(0, 10) < carry.to && record.status !== 'Menunggu Crossdocking')
 
   const { data, error } = await query.limit(500)
   if (error) throw error
@@ -317,7 +322,7 @@ export async function getPtsRecords(month?: string) {
   if (!linkedHeaderIds.length) return records.map(record => ({
     ...record,
     status: ptsStatus(record, false),
-  }))
+  })).filter(keep)
 
   const { data: headers, error: headersError } = await supabaseAdmin
     .from('crossdocking_header')
@@ -342,7 +347,7 @@ export async function getPtsRecords(month?: string) {
       destination_address: destinationAddress,
       status: ptsStatus(record, Boolean(header)),
     }
-  })
+  }).filter(keep)
 }
 
 // Tipe dan logika upload PTS dipakai bersama dengan scripts/nav-sync (lib/nav-import).

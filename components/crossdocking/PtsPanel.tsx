@@ -1,5 +1,6 @@
 'use client'
 
+import { CarryOverBadge } from '@/components/shared/CarryOverBadge'
 import { DialogShell, DialogHeader, dialogCancelClass, DialogCancelButton } from '@/components/ui/FormDialog'
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { Loader2, Package, Undo2, Shuffle, Truck } from 'lucide-react'
@@ -143,6 +144,7 @@ export default function PtsPanel({ selectedMonth }: Props) {
                 {/* Document Date */}
                 <td className="px-4 py-3 text-[14px] text-slate-600 whitespace-nowrap">
                   {row.document_date ?? <span className="text-slate-300">—</span>}
+                  <CarryOverBadge documentDate={row.document_date} selection={selectedMonth} />
                 </td>
                 {/* Customer */}
                 <td className="px-4 py-3 max-w-[220px]">

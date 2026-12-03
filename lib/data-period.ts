@@ -108,3 +108,21 @@ export function writeMonthCookie(selection: string | null, defaultMonth?: string
     document.cookie = `${MONTH_COOKIE}=${encodeURIComponent(selection)}; path=/; samesite=lax`
   }
 }
+
+/**
+ * Bulan untuk halaman server dengan ?month= (bisa berulang): URL, lalu cookie pilihan terakhir, lalu bulan berjalan.
+ * Mengembalikan [] untuk "Semua" (= sejak DATA_START_MONTH).
+ */
+export function resolveMonths(rawMonth: string | string[] | undefined, defaultMonth: string, remembered?: string | null) {
+  if (rawMonth === 'all') return []
+  if (typeof rawMonth === 'string') return rawMonth.split(',').filter(isMonth)
+  if (Array.isArray(rawMonth)) return rawMonth.filter(isMonth)
+  if (remembered === 'all') return []
+  const range = remembered ? remembered.split('~').filter(isMonth) : []
+  if (range.length === 2 && range[0] < range[1]) {
+    const out: string[] = []
+    for (let m = range[0]; m <= range[1] && out.length < 24; m = nextMonthStart(m).slice(0, 7)) out.push(m)
+    return out
+  }
+  return range.length ? [range[0]] : [defaultMonth]
+}

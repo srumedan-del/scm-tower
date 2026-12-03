@@ -10,6 +10,8 @@ import { ArrowLeftRight, FileText, Plus } from 'lucide-react'
 import { Tabs } from '@/components/ui/Tabs'
 import { SkeletonRows } from '@/components/ui/LoadingStates'
 import { statusClass } from '@/lib/status-style'
+import { CarryOverBadge } from '@/components/shared/CarryOverBadge'
+import { readMonthCookie, writeMonthCookie } from '@/lib/data-period'
 
 const statusBadge = statusClass
 
@@ -49,10 +51,12 @@ export default function CrossdockingPage() {
         const avail = await getCrossdockingAvailableMonths()
         const cur = wibToday().slice(0, 7)
         const def = avail.includes(cur) ? cur : (avail[0] ?? cur)
+        // Pilihan bulan dari halaman lain (cookie sesi) dipakai lagi agar tidak perlu memilih ulang.
+        const start = readMonthCookie() ?? def
         setMonths(avail)
         setDefaultMonth(def)
-        setSelectedMonth(def)
-        load(def)
+        setSelectedMonth(start)
+        load(start)
       } catch {
         load()
       }
@@ -61,6 +65,7 @@ export default function CrossdockingPage() {
   }, [])
 
   const handleSelectMonth = (m: string) => {
+    writeMonthCookie(m, defaultMonth)
     setSelectedMonth(m)
     load(m)
   }
@@ -84,6 +89,7 @@ export default function CrossdockingPage() {
               selectedMonth={selectedMonth}
               defaultMonth={defaultMonth}
               onSelectMonth={handleSelectMonth}
+              allowRange
             />
           )}
           <button
@@ -171,6 +177,7 @@ export default function CrossdockingPage() {
                       {/* Terima dari HQ */}
                       <td className="px-4 py-3 text-[14px] font-medium text-slate-600 whitespace-nowrap">
                         {r.received_from_hq_date?.slice(0, 10) ?? '—'}
+                        <CarryOverBadge documentDate={r.received_from_hq_date} selection={selectedMonth} />
                       </td>
                       {/* Sisa Hari */}
                       <td className="px-4 py-3 text-center">

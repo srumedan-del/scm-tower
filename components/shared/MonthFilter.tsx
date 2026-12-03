@@ -80,9 +80,9 @@ export default function MonthFilter({
           ref={popoverRef}
           className="lux-popover fixed z-50 bg-white border border-gray-200 rounded-lg shadow-xl"
           style={{
-            top: `${(triggerRef.current?.getBoundingClientRect().bottom ?? 0) + window.scrollY + 4}px`,
-            left: `${(triggerRef.current?.getBoundingClientRect().left ?? 0) + window.scrollX}px`,
-            minWidth: `${Math.max(triggerRef.current?.getBoundingClientRect().width ?? 0, 220)}px`,
+            top: `${(triggerRef.current?.getBoundingClientRect().bottom ?? 0) + 4}px`,
+            left: `${Math.max(8, Math.min((triggerRef.current?.getBoundingClientRect().left ?? 0), window.innerWidth - Math.max(triggerRef.current?.getBoundingClientRect().width ?? 0, 260) - 8))}px`,
+            minWidth: `${Math.max(triggerRef.current?.getBoundingClientRect().width ?? 0, 260)}px`,
             maxHeight: '340px',
             overflowY: 'auto',
           }}
