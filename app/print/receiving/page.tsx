@@ -129,14 +129,14 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
               <colgroup>
                 <col style={{ width: '4%' }} />
                 <col style={{ width: '9%' }} />
+                <col style={{ width: '14%' }} />
                 <col style={{ width: '13%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '16%' }} />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '15%' }} />
                 <col style={{ width: '12%' }} />
                 <col style={{ width: '9%' }} />
-                <col style={{ width: '5%' }} />
-                <col style={{ width: '8%' }} />
+                <col style={{ width: '4%' }} />
+                <col style={{ width: '9%' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -223,7 +223,7 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
         .rc-print .c { text-align: center; }
         .rc-print .r { text-align: right; white-space: nowrap; }
         .rc-print .nw { white-space: nowrap; }
-        .rc-print .mono { font-family: 'Courier New', monospace; letter-spacing: -0.2px; }
+        .rc-print .ptr-list td.mono { font-family: 'Courier New', monospace; font-size: 7pt; white-space: nowrap; overflow-wrap: normal; letter-spacing: -0.2px; }
         .rc-print .tag { display: table; margin-top: 1px; font-family: Arial, sans-serif; font-size: 7pt; border: 1px solid #555; padding: 0 2px; }
         .rc-print .note { margin: 6px 0 0; color: #444; font-size: 7.5pt; }
         .rc-print .empty { padding: 24px 0; text-align: center; color: #666; }
