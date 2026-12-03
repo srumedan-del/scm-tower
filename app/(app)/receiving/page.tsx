@@ -5,7 +5,8 @@ import ReceivingTable from '@/components/receiving/ReceivingTable'
 import ReceivingFilter from '@/components/receiving/ReceivingFilter'
 import { Suspense } from 'react'
 import { cookies } from 'next/headers'
-import { DATA_START_DATE, MONTH_COOKIE, nextMonthStart, resolveMonths } from '@/lib/data-period'
+import { DATA_START_DATE, DATA_START_MONTH, MONTH_COOKIE, nextMonthStart, resolveMonths } from '@/lib/data-period'
+import { Printer } from 'lucide-react'
 
 export const dynamic = 'force-dynamic'
 
@@ -93,6 +94,12 @@ export default async function ReceivingPage({ searchParams }: { searchParams: Pr
 
   const details = await getReceivingDetails(ptrNos.length > 0 ? ptrNos : undefined)
 
+  // Cetak daftar penerimaan untuk periode yang sedang dipilih ("Semua" = sejak DATA_START_MONTH).
+  const sortedMonths = [...months].sort()
+  const printFrom = sortedMonths[0] ?? DATA_START_MONTH
+  const printTo = sortedMonths.at(-1) ?? currentMonthStr
+  const printHref = `/print/receiving?from=${printFrom}&to=${printTo}`
+
   return (
     <div className="space-y-4">
       <header className="flex items-center justify-between gap-4 flex-wrap pb-3">
@@ -103,6 +110,16 @@ export default async function ReceivingPage({ searchParams }: { searchParams: Pr
           <Suspense>
             <ReceivingFilter months={availableMonths} defaultMonth={defaultMonth} activeMonths={rawMonth === undefined ? months : undefined} />
           </Suspense>
+          <a
+            href={printHref}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+            title="Cetak daftar penerimaan periode ini (A4 portrait)"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Print
+          </a>
           <NavSyncButton />
         </div>
       </header>
