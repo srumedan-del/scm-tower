@@ -8,15 +8,16 @@ import OutboundFilter from "@/components/outbound/OutboundFilter";
 import { Suspense } from "react";
 import { parseWib } from "@/lib/wib-time";
 import { addWorkingDaysAt } from "@/lib/sla";
+import { cookies } from "next/headers";
+import {
+  DATA_START_DATE,
+  MONTH_COOKIE,
+  carryOverLabel,
+  isMonth,
+  nextMonthStart,
+} from "@/lib/data-period";
 
 export const dynamic = "force-dynamic";
-
-function getNextMonthFirstDay(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  const next =
-    m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
-  return next;
-}
 
 async function getAvailableMonths() {
   const { data } = await supabase
@@ -45,7 +46,7 @@ async function getAvailableMonths() {
   return months.sort().reverse();
 }
 
-async function getOutboundHeaders(months: string[], customer: string) {
+function outboundQuery(customer: string) {
   let query = supabase
     .from("outbound_header")
     .select(
@@ -55,23 +56,48 @@ async function getOutboundHeaders(months: string[], customer: string) {
     )
     .order("document_date", { ascending: false })
     .order("pss_no", { ascending: false });
+  if (customer) query = query.ilike("customer_name", `%${customer}%`);
+  return query;
+}
 
-  if (months.length > 0) {
-    const conditions = months
-      .map(
-        (m) =>
-          `and(document_date.gte.${m}-01,document_date.lt.${getNextMonthFirstDay(m)})`,
+/** Status yang berarti PSS sudah selesai; selain ini PSS bulan lalu ikut tampil sebagai carry-over. */
+const DONE_STATUSES = new Set(["Delivered", "Closed"]);
+
+async function getOutboundHeaders(months: string[], customer: string) {
+  // Tanpa pilihan bulan ("Semua") = sejak DATA_START_DATE; data sebelumnya hanya lewat bulan Arsip.
+  const query = months.length > 0
+    ? outboundQuery(customer).or(
+        months
+          .map((m) => `and(document_date.gte.${m}-01,document_date.lt.${nextMonthStart(m)})`)
+          .join(","),
       )
-      .join(",");
-    query = query.or(conditions);
-  }
+    : outboundQuery(customer).gte("document_date", DATA_START_DATE);
 
-  if (customer) {
-    query = query.ilike("customer_name", `%${customer}%`);
+  // Carry-over: PSS sejak DATA_START_DATE sampai sebelum bulan terpilih paling awal yang belum selesai.
+  const earliest = [...months].sort()[0];
+  const carryTo = earliest && `${earliest}-01` > DATA_START_DATE ? `${earliest}-01` : null;
+  const [{ data }, { data: carryData }, { data: doneData }] = await Promise.all([
+    query.limit(500),
+    carryTo
+      ? outboundQuery(customer).gte("document_date", DATA_START_DATE).lt("document_date", carryTo).limit(3000)
+      : Promise.resolve({ data: [] }),
+    // PSS yang sudah diterima customer dibuang dulu agar daftar carry-over tetap kecil.
+    carryTo
+      ? supabase.from("shipment_tracking").select("pss_no").in("status", [...DONE_STATUSES])
+          .gte("document_date", DATA_START_DATE).lt("document_date", carryTo).limit(5000)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const donePss = new Set(((doneData ?? []) as any[]).map((row) => String(row.pss_no ?? "").trim()));
+  const mainIds = new Set((data ?? []).map((row: any) => row.id));
+  const carryIds = new Set<number>();
+  for (const row of (carryData ?? []) as any[]) {
+    if (mainIds.has(row.id) || donePss.has(String(row.pss_no ?? row.shipment_no ?? "").trim())) continue;
+    carryIds.add(row.id);
   }
-
-  const { data } = await query.limit(500);
-  const rows = (data ?? []) as unknown as Array<{
+  const rows = [
+    ...((carryData ?? []) as any[]).filter((row) => carryIds.has(row.id)),
+    ...((data ?? []) as any[]),
+  ] as unknown as Array<{
     customer_no: string | null;
     document_created_at: string | null;
     [key: string]: any;
@@ -143,6 +169,7 @@ async function getOutboundHeaders(months: string[], customer: string) {
 
     return {
       ...row,
+      carry_over: carryIds.has(row.id),
       dk_lk: region,
       // Kode customer ada tapi belum terdaftar di master: MTA tidak bisa dihitung.
       missing_master: Boolean(row.customer_no) && !knownCustomers.has(String(row.customer_no)),
@@ -153,7 +180,13 @@ async function getOutboundHeaders(months: string[], customer: string) {
       dispatch_time: tracking?.dispatch_time ?? null,
       delivery_time: status === "Delivered" ? tracking?.delivery_time ?? null : null,
     };
-  });
+  }).filter((row) => !row.carry_over || !DONE_STATUSES.has(row.status));
+}
+
+function monthsBetween(from: string, to: string) {
+  const out: string[] = [];
+  for (let m = from; m <= to && out.length < 24; m = nextMonthStart(m).slice(0, 7)) out.push(m);
+  return out;
 }
 
 function formatDateTime(value: string | null, includeTime = true) {
@@ -190,9 +223,18 @@ export default async function OutboundPage({
     ? currentMonthStr
     : (availableMonths[0] ?? currentMonthStr);
 
+  // Tanpa ?month= pakai pilihan bulan terakhir dari halaman lain (cookie sesi), lalu bulan berjalan.
+  const remembered = (await cookies()).get(MONTH_COOKIE)?.value ?? "";
+  const rememberedMonths = remembered === "all"
+    ? []
+    : remembered.split("~").filter(isMonth);
   const rawMonth = sp.month;
   let months: string[] = [];
-  if (rawMonth === undefined) {
+  if (rawMonth === undefined && remembered && (remembered === "all" || rememberedMonths.length)) {
+    months = rememberedMonths.length === 2 && rememberedMonths[0] !== rememberedMonths[1]
+      ? monthsBetween(rememberedMonths[0], rememberedMonths[1])
+      : rememberedMonths.slice(0, 1);
+  } else if (rawMonth === undefined) {
     months = [defaultMonth];
   } else if (rawMonth === "all") {
     months = [];
@@ -223,7 +265,7 @@ export default async function OutboundPage({
         <h1 className="text-3xl font-bold">Outbound</h1>
         <div className="flex items-center gap-3">
           <Suspense>
-            <OutboundFilter months={availableMonths} defaultMonth={defaultMonth} />
+            <OutboundFilter months={availableMonths} defaultMonth={defaultMonth} activeMonths={rawMonth === undefined ? months : undefined} />
           </Suspense>
           <NavSyncButton />
 
@@ -292,6 +334,14 @@ export default async function OutboundPage({
                       : r.document_date
                         ? formatDateTime(r.document_date, false)
                         : "-"}
+                    {r.carry_over && (
+                      <span
+                        className="ml-2 inline-block rounded-md bg-amber-100 px-1.5 py-0.5 align-middle text-[11px] font-bold text-amber-800"
+                        title="PSS bulan sebelumnya yang belum diterima customer, tetap ditampilkan agar tidak terlewat"
+                      >
+                        {carryOverLabel(r.document_date)}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-sm font-medium text-slate-600">
                     <PssDetailModal pssNo={pssNo} />

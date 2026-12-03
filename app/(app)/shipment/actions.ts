@@ -6,6 +6,7 @@ import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { inferDkLk, ensureCustomerMaster } from '@/lib/dklk'
 import { PERSONAL_VEHICLE_TYPE } from '@/lib/personal-vehicle'
 import { getChargeOnlyPss } from '@/lib/charge-only-pss'
+import { carryOverRange, monthSelectionRange } from '@/lib/data-period'
 
 export type ShipmentTrackingRow = {
   id: number
@@ -118,12 +119,6 @@ async function resolveInternalTransporter(): Promise<number | null> {
   return Number(preferred.id)
 }
 
-function getNextMonthFirstDay(month: string): string {
-  const [y, m] = month.split('-').map(Number)
-  const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
-  return next
-}
-
 export async function getShipmentAvailableMonths() {
   await requireAuthenticatedUser()
   const { data } = await supabaseAdmin
@@ -160,9 +155,21 @@ export async function getShipmentTrackings(filters?: { status?: string; month?: 
     .order('document_date', { ascending: false, nullsFirst: false })
     .limit(200)
 
-  if (filters?.month && filters.month !== 'all') {
-    const nextMonth = getNextMonthFirstDay(filters.month)
-    q = q.gte('document_date', `${filters.month}-01`).lt('document_date', nextMonth)
+  // Tampilan pekerjaan terbuka (status tertentu) ikut menampilkan carry-over sejak DATA_START_DATE;
+  // tampilan semua status: bulan terpilih + shipment bulan sebelumnya yang belum selesai.
+  const range = monthSelectionRange(filters?.month)
+  const carry = carryOverRange(filters?.month)
+  if (range) {
+    const openView = filters?.status && filters.status !== 'all'
+    const from = openView && carry ? carry.from : range.from
+    if (!openView && carry) {
+      const main = range.to ? `and(document_date.gte.${range.from},document_date.lt.${range.to})` : `document_date.gte.${range.from}`
+      const carried = `and(document_date.gte.${carry.from},document_date.lt.${carry.to},status.not.in.("Delivered","Closed","Failed Delivery"))`
+      q = q.or(`${main},${carried}`)
+    } else {
+      q = q.gte('document_date', from)
+      if (range.to) q = q.lt('document_date', range.to)
+    }
   }
 
   if (filters?.status && filters.status !== 'all') {
@@ -464,15 +471,13 @@ export async function getServiceLevelShipments(startDate: string, endDate: strin
 /** Semua pengiriman Retail bulan ini dengan status apa pun (In Transit diberi tombol Terima di UI). */
 export async function getRetailShipments(month?: string) {
   await requireAuthenticatedUser()
-  const filterMonth = month && month !== 'all' ? month : '2026-11'
-  const rows = await getShipmentTrackings({ status: 'all', month: filterMonth })
+  const rows = await getShipmentTrackings({ status: 'all', month: month || 'all' })
   return rows
     .filter(row =>
       (row.cost_model === 'Retail' || isRetailCourier(row.transporter_name) || isRetailCourier(row.notes))
       // Armada sendiri (SRU MEDAN) bukan vendor retail walau model biayanya tercatat Retail.
       && !/^SRU\b/i.test(row.transporter_name ?? '')
       && row.fleet_type !== 'Internal'
-      && (filterMonth ? (row.document_date ? row.document_date >= `${filterMonth}-01` : true) : true)
     )
     .sort((first, second) => String(second.document_date ?? '').localeCompare(String(first.document_date ?? '')))
     .slice(0, 200)
@@ -1003,10 +1008,17 @@ export async function getUntrackedPss(month?: string): Promise<UntrackedPssRow[]
   let pssQuery = supabaseAdmin.from('vw_pss_untracked').select('*').eq('source_type', 'PSS').order('document_date', { ascending: false })
   let cdQuery = supabaseAdmin.from('crossdocking_header').select('id, pss_no, customer_code, customer_name, destination_city, document_created_at, document_date, promised_delivery_date, psi_no').not('pss_no', 'is', null).order('document_date', { ascending: false })
 
-  if (month && month !== 'all') {
-    const nextMonth = getNextMonthFirstDay(month)
-    pssQuery = pssQuery.gte('document_date', `${month}-01`).lt('document_date', nextMonth)
-    cdQuery = cdQuery.gte('document_date', `${month}-01`).lt('document_date', nextMonth)
+  // PSS/Crossdocking yang belum dibuatkan shipment adalah pekerjaan terbuka: bulan sebelumnya
+  // (sejak DATA_START_DATE) ikut tampil sebagai carry-over agar tidak perlu ganti filter bulan.
+  const range = monthSelectionRange(month)
+  if (range) {
+    const from = carryOverRange(month)?.from ?? range.from
+    pssQuery = pssQuery.gte('document_date', from)
+    cdQuery = cdQuery.gte('document_date', from)
+    if (range.to) {
+      pssQuery = pssQuery.lt('document_date', range.to)
+      cdQuery = cdQuery.lt('document_date', range.to)
+    }
   }
 
   const [{ data: viewPssRows, error: pssError }, { data: monthCrossdockings, error: crossdockingError }, { data: tracked, error: trackedError }, { data: loadSummaries, error: loadError }, pendingRedeliveries] = await Promise.all([

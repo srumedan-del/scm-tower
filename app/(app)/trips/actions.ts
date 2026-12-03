@@ -72,7 +72,16 @@ const FINISHED_SHIPMENT_STATUSES = ['Delivered', 'Closed', 'Failed Delivery', 'C
  * End trip oleh admin, untuk driver yang lupa menutup trip.
  * Tidak dicek radius gudang; semua pengiriman trip harus sudah selesai.
  */
-export async function adminFinishTrip(tripNo: string, odometerEnd: number | null, reason: string) {
+export async function adminFinishTrip(tripNo: string, odometerEnd: number | null, reason: string): Promise<{ trip_no?: string; error?: string }> {
+  // Error dikembalikan sebagai nilai agar pesannya tampil di production (bukan React error #441).
+  try {
+    return await adminFinishTripOrThrow(tripNo, odometerEnd, reason)
+  } catch (error: any) {
+    return { error: error?.message || 'Gagal menutup trip' }
+  }
+}
+
+async function adminFinishTripOrThrow(tripNo: string, odometerEnd: number | null, reason: string) {
   const user = await requireAuthenticatedUser()
   const actor = String(user.user_metadata?.full_name || user.user_metadata?.name || user.email || 'admin')
   const { data: trip, error } = await supabaseAdmin

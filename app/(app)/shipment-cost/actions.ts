@@ -1,5 +1,6 @@
 'use server'
 
+import { DATA_START_DATE } from '@/lib/data-period'
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { inferDkLk } from '@/lib/dklk'
 import { TRIP_COST_FIELDS, pickTripCostAnchor } from '@/lib/trip-cost'
@@ -184,6 +185,9 @@ export async function getShipmentCosts(filters?: {
   if (filters?.month && filters.month !== 'all') {
     const nextMonth = getNextMonthFirstDay(filters.month)
     q = q.gte('document_date', `${filters.month}-01`).lt('document_date', nextMonth)
+  } else if (filters?.month === 'all') {
+    // "Semua" = sejak data mulai di-maintain; bulan sebelumnya hanya lewat pilihan bulan Arsip.
+    q = q.gte('document_date', DATA_START_DATE)
   }
   if (filters?.from_date) q = q.gte('document_date', filters.from_date)
   if (filters?.to_date) q = q.lte('document_date', filters.to_date)

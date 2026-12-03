@@ -7,6 +7,8 @@ import {
   type ShipmentTrackingRow, type UntrackedPssRow,
 } from './actions'
 import MonthFilter from '@/components/shared/MonthFilter'
+import { CarryOverBadge } from '@/components/shared/CarryOverBadge'
+import { isMonth, readMonthCookie, writeMonthCookie } from '@/lib/data-period'
 import ShipmentTMSPanel from '@/components/shipment/ShipmentTMSPanel'
 import BulkShipmentPanel from '@/components/shipment/BulkShipmentPanel'
 import SpabDialog from '@/components/shipment/SpabDialog'
@@ -166,12 +168,15 @@ export default function ShipmentPage() {
         const avail = await getShipmentAvailableMonths()
         const cur = wibToday().slice(0, 7)
         const def = avail.includes(cur) ? cur : (avail[0] ?? cur)
+        // Pilihan bulan dari halaman lain (cookie sesi) dipakai lagi agar tidak perlu memilih ulang.
+        const remembered = readMonthCookie()
+        const start = remembered ?? def
         setMonths(avail)
         setDefaultMonth(def)
-        setSelectedMonth(def)
-        loadUntracked(def)
-        loadTracking(showAllStatuses, def)
-        loadRetailInTransit(def)
+        setSelectedMonth(start)
+        loadUntracked(start)
+        loadTracking(showAllStatuses, start)
+        loadRetailInTransit(start)
       } catch {
         loadUntracked()
         loadTracking()
@@ -181,6 +186,7 @@ export default function ShipmentPage() {
   }, [])
 
   const handleSelectMonth = (m: string) => {
+    writeMonthCookie(m, defaultMonth)
     setSelectedMonth(m)
     loadUntracked(m)
     loadTracking(showAllStatuses, m)
@@ -262,6 +268,7 @@ export default function ShipmentPage() {
                 selectedMonth={selectedMonth}
                 defaultMonth={defaultMonth}
                 onSelectMonth={handleSelectMonth}
+                allowRange
               />
             )}
           </div>
@@ -354,7 +361,7 @@ export default function ShipmentPage() {
                         <input type="checkbox" checked={isChecked} onChange={() => toggleUtCheck(r.pss_no)}
                           className="rounded border-gray-300" />
                       </td>
-                      <td className="px-4 py-3 text-sm font-medium whitespace-nowrap text-slate-600">{r.document_date ?? '-'}</td>
+                      <td className="px-4 py-3 text-sm font-medium whitespace-nowrap text-slate-600">{r.document_date ?? '-'}<CarryOverBadge documentDate={r.document_date} selection={selectedMonth} /></td>
                       <td className="px-4 py-3 text-sm font-medium whitespace-nowrap font-medium text-slate-600">{r.pss_no}</td>
                       <td className="px-4 py-3 text-sm font-medium text-slate-600">{r.customer_name ?? '-'}</td>
                       <td className="px-4 py-3 text-sm font-medium whitespace-nowrap text-slate-600">{r.destination_city ?? '-'}</td>
@@ -528,7 +535,7 @@ export default function ShipmentPage() {
                     <td className="px-4 py-3 text-sm font-medium whitespace-nowrap font-medium text-slate-600">
                       {r.pss_no ?? (r.crossdocking_id != null ? `CD-${r.crossdocking_id}` : '-')}
                     </td>
-                    <td className="px-4 py-3 text-sm font-medium whitespace-nowrap text-slate-600">{r.document_date ?? '-'}</td>
+                    <td className="px-4 py-3 text-sm font-medium whitespace-nowrap text-slate-600">{r.document_date ?? '-'}<CarryOverBadge documentDate={r.document_date} selection={selectedMonth} /></td>
                     <td className="px-4 py-3 text-sm font-medium text-slate-600">{r.customer_name ?? '-'}</td>
                     <td className="px-4 py-3 text-sm font-medium text-slate-600">
                       <div>{transporterLabel(r)}</div>
@@ -614,7 +621,7 @@ export default function ShipmentPage() {
                 </select>
               </label>
               <a
-                href={`/print/rekap-resi?month=${selectedMonth}`}
+                href={`/print/rekap-resi?month=${isMonth(selectedMonth) ? selectedMonth : defaultMonth}`}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[14px] font-semibold text-slate-700 hover:bg-slate-50"
@@ -671,7 +678,7 @@ export default function ShipmentPage() {
                   >
                     <td className="px-4 py-3">
                       <div className="font-mono text-[13px] font-semibold text-slate-900">{r.pss_no ?? (r.crossdocking_id ? `CD-${r.crossdocking_id}` : '-')}</div>
-                      <div className="mt-0.5 text-[12px] text-slate-500">{r.document_date ?? '-'}</div>
+                      <div className="mt-0.5 text-[12px] text-slate-500">{r.document_date ?? '-'}<CarryOverBadge documentDate={r.document_date} selection={selectedMonth} /></div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="font-semibold leading-snug text-slate-800">{r.customer_name ?? '-'}</div>

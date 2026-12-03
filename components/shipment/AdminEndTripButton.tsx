@@ -38,7 +38,8 @@ export function AdminEndTripButton({ tripNo, odometerStart, onDone, compact }: P
     setError(null)
     startTransition(async () => {
       try {
-        await adminFinishTrip(tripNo, odometerEnd, reason)
+        const result = await adminFinishTrip(tripNo, odometerEnd, reason)
+        if (result.error) throw new Error(result.error)
         setOpen(false)
         void showSuccess({ title: 'Trip ditutup', message: tripNo })
         onDone?.()

@@ -2,12 +2,15 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { Calendar, ChevronDown, Check, Filter } from 'lucide-react'
+import { DATA_START_MONTH, isArchiveMonth, monthSelectionLabel, previousMonth } from '@/lib/data-period'
 
 type Props = {
   months: string[]
   selectedMonth: string
   defaultMonth: string
   onSelectMonth: (month: string) => void
+  /** Tampilkan tombol "2 bulan terakhir" (pilihan rentang "YYYY-MM~YYYY-MM"); hanya untuk halaman yang mendukungnya. */
+  allowRange?: boolean
 }
 
 export default function MonthFilter({
@@ -15,21 +18,22 @@ export default function MonthFilter({
   selectedMonth,
   defaultMonth,
   onSelectMonth,
+  allowRange = false,
 }: Props) {
   const [open, setOpen] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const popoverRef = useRef<HTMLDivElement>(null)
 
-  const isAll = selectedMonth === 'all'
-
-  const formatMonthLabel = (m: string) => {
-    if (m === 'all') return 'Semua Bulan'
-    const [year, month] = m.split('-')
-    return new Date(Number(year), Number(month) - 1).toLocaleDateString('id-ID', {
-      month: 'long',
-      year: 'numeric',
-    })
-  }
+  const formatMonthLabel = (m: string) => monthSelectionLabel(m)
+  const lastMonth = defaultMonth ? previousMonth(defaultMonth) : ''
+  const activeMonths = months.filter(m => !isArchiveMonth(m))
+  const archiveMonths = months.filter(m => isArchiveMonth(m))
+  const quickOptions = [
+    { value: defaultMonth, label: 'Bulan ini' },
+    { value: lastMonth, label: 'Bulan lalu' },
+    ...(allowRange ? [{ value: `${lastMonth}~${defaultMonth}`, label: '2 bulan terakhir' }] : []),
+    { value: 'all', label: 'Semua' },
+  ].filter(option => option.value && (option.value === 'all' || option.value.includes('~') || months.includes(option.value)))
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -83,40 +87,42 @@ export default function MonthFilter({
             overflowY: 'auto',
           }}
         >
-          <div className="flex items-center justify-between p-2.5 border-b border-gray-100 bg-slate-50">
+          <div className="border-b border-gray-100 bg-slate-50 p-2.5">
             <span className="text-xs font-bold text-gray-600 uppercase tracking-wider">Periode Bulan</span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectMonth(defaultMonth)
-                  setOpen(false)
-                }}
-                className="px-2 py-0.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 rounded"
-              >
-                Bulan Ini
-              </button>
-              <span className="text-gray-300">|</span>
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectMonth('all')
-                  setOpen(false)
-                }}
-                className="px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 rounded"
-              >
-                Semua
-              </button>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {quickOptions.map(option => (
+                <button
+                  key={option.label}
+                  type="button"
+                  onClick={() => {
+                    onSelectMonth(option.value)
+                    setOpen(false)
+                  }}
+                  aria-pressed={selectedMonth === option.value}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    selectedMonth === option.value
+                      ? 'border-indigo-600 bg-indigo-600 text-white'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 hover:text-indigo-700'
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
             </div>
           </div>
           <div className="py-1">
-            {months.map((m) => {
+            {[...activeMonths, ...archiveMonths].map((m, index) => {
               const label = formatMonthLabel(m)
               const isChecked = selectedMonth === m
               return (
+                <div key={m}>
+                {index === activeMonths.length && (
+                  <div className="mt-1 border-t border-gray-100 px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Arsip · sebelum {formatMonthLabel(DATA_START_MONTH)}
+                  </div>
+                )}
                 <button
                   type="button"
-                  key={m}
                   onClick={() => {
                     onSelectMonth(m)
                     setOpen(false)
@@ -138,7 +144,13 @@ export default function MonthFilter({
                       Berjalan
                     </span>
                   )}
+                  {isArchiveMonth(m) && (
+                    <span className="ml-auto text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                      Arsip
+                    </span>
+                  )}
                 </button>
+                </div>
               )
             })}
           </div>
