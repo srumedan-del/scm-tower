@@ -162,7 +162,7 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
                     <tr key={row.id} className={lt != null && lt > LEAD_TIME_STANDARD_DAYS ? 'late' : undefined}>
                       <td className="c">{index + 1}</td>
                       <td className="nw">{dmy(row.posting_date)}</td>
-                      <td className="mono">{upper(row.ptr_no)}{correction ? <span className="tag">Koreksi</span> : null}</td>
+                      <td className="mono">{upper(row.ptr_no)}</td>
                       <td className="mono">{upper(row.transfer_order_no)}</td>
                       <td>{upper(row.transfer_from_code)} → {upper(row.transfer_to_code)}</td>
                       <td>{[row.transport_mode, vendor?.toUpperCase()].filter(Boolean).join(' · ') || '-'}</td>
@@ -224,7 +224,6 @@ export default async function ReceivingPrintPage({ searchParams }: Props) {
         .rc-print .r { text-align: right; white-space: nowrap; }
         .rc-print .nw { white-space: nowrap; }
         .rc-print .ptr-list td.mono { font-family: 'Courier New', monospace; font-size: 8pt; white-space: nowrap; overflow-wrap: normal; letter-spacing: -0.2px; }
-        .rc-print .tag { display: table; margin-top: 1px; font-family: Arial, sans-serif; font-size: 7pt; border: 1px solid #555; padding: 0 2px; }
         .rc-print .note { margin: 6px 0 0; color: #444; font-size: 7.5pt; }
         .rc-print .empty { padding: 24px 0; text-align: center; color: #666; }
         .rc-print .sign { display: flex; justify-content: space-between; margin-top: 22px; page-break-inside: avoid; }
