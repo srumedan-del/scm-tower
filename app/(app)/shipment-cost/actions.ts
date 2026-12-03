@@ -61,6 +61,11 @@ export type ShipmentCostRow = {
   tkbm_included?: boolean
 }
 
+/** Awal hari WIB sebagai ISO UTC, aman dipakai di filter or() PostgREST. */
+function wibDayStartIso(date: string) {
+  return new Date(`${date}T00:00:00+07:00`).toISOString()
+}
+
 function getNextMonthFirstDay(month: string): string {
   const [y, m] = month.split('-').map(Number)
   const next = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`
@@ -145,6 +150,11 @@ export async function getShipmentCosts(filters?: {
   from_date?: string
   to_date?: string
   month?: string
+  /**
+   * Dasar bulan: 'cost' (default) = bulan biaya diinput admin (cost_entered_at); baris yang biayanya
+   * belum diinput tetap mengikuti tanggal dokumen PSS. 'document' = selalu tanggal dokumen PSS.
+   */
+  period?: 'cost' | 'document'
   id?: number
   /** Hanya calon baris vendor eksternal tanpa total biaya (null/0). */
   missing_cost?: boolean
@@ -182,12 +192,24 @@ export async function getShipmentCosts(filters?: {
 
   if (filters?.cost_model && filters.cost_model !== 'all') q = q.eq('cost_model', filters.cost_model)
   if (filters?.dk_lk && filters.dk_lk !== 'all') q = q.eq('dk_lk', filters.dk_lk)
+  const byCostEntry = (filters?.period ?? 'cost') === 'cost'
   if (filters?.month && filters.month !== 'all') {
+    const monthStart = `${filters.month}-01`
     const nextMonth = getNextMonthFirstDay(filters.month)
-    q = q.gte('document_date', `${filters.month}-01`).lt('document_date', nextMonth)
+    if (byCostEntry) {
+      // Biaya yang sudah diinput masuk bulan penyelesaiannya (jam WIB); yang belum, bulan dokumen PSS.
+      q = q.or(
+        `and(cost_entered_at.gte.${wibDayStartIso(monthStart)},cost_entered_at.lt.${wibDayStartIso(nextMonth)}),` +
+        `and(cost_entered_at.is.null,document_date.gte.${monthStart},document_date.lt.${nextMonth})`,
+      )
+    } else {
+      q = q.gte('document_date', monthStart).lt('document_date', nextMonth)
+    }
   } else if (filters?.month === 'all') {
     // "Semua" = sejak data mulai di-maintain; bulan sebelumnya hanya lewat pilihan bulan Arsip.
-    q = q.gte('document_date', DATA_START_DATE)
+    q = byCostEntry
+      ? q.or(`cost_entered_at.gte.${wibDayStartIso(DATA_START_DATE)},and(cost_entered_at.is.null,document_date.gte.${DATA_START_DATE})`)
+      : q.gte('document_date', DATA_START_DATE)
   }
   if (filters?.from_date) q = q.gte('document_date', filters.from_date)
   if (filters?.to_date) q = q.lte('document_date', filters.to_date)
@@ -533,7 +555,8 @@ const isPhoneConfirmVendor = (vendor: string | null | undefined) => /\bJNE\b/i.t
 export async function getPodReturnSummary(month: string): Promise<PodReturnVendorSummary[]> {
   await requireAuthenticatedUser()
   // Delivered/Closed: POD ditunggu kembali. In Transit: barang masih di jalan, ikut ditampilkan agar trip terpantau.
-  const rows = (await getShipmentCosts({ status: 'all', month }))
+  // Pemantauan POD mengikuti bulan dokumen PSS, bukan bulan biaya diinput.
+  const rows = (await getShipmentCosts({ status: 'all', month, period: 'document' }))
     .filter(row => ['Delivered', 'Closed', 'In Transit'].includes(row.status))
     .filter(row => (row.cost_model === 'Trucking' || row.cost_model === 'Retail') && row.dispatch_time)
   if (!rows.length) return []
@@ -752,6 +775,12 @@ export async function upsertShipmentCost(payload: UpsertCostPayload) {
       .eq('id', id)
     if (error) throw new Error(error.message)
   }
+
+  // Periode biaya = saat admin pertama kali menyimpan biaya; seluruh PSS satu trip ikut bulan yang sama.
+  // Simpan ulang (koreksi) tidak memindahkan bulan.
+  const periodQuery = supabaseAdmin.from('shipment_tracking').update({ cost_entered_at: new Date().toISOString() }).is('cost_entered_at', null)
+  const { error: periodError } = tripId ? await periodQuery.eq('trip_id', tripId) : await periodQuery.eq('id', id)
+  if (periodError) throw new Error(periodError.message)
 
   // Tanggal POD kembali disimpan di masing-masing PSS.
   for (const pod of pod_dates ?? []) {
