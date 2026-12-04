@@ -6,7 +6,7 @@ import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { inferDkLk, ensureCustomerMaster } from '@/lib/dklk'
 import { PERSONAL_VEHICLE_TYPE } from '@/lib/personal-vehicle'
 import { getChargeOnlyPss } from '@/lib/charge-only-pss'
-import { carryOverRange, monthSelectionRange } from '@/lib/data-period'
+import { DATA_START_DATE, carryOverRange, monthSelectionRange } from '@/lib/data-period'
 import { wibToday } from '@/lib/wib-time'
 
 export type ShipmentTrackingRow = {
@@ -1011,11 +1011,14 @@ export async function getUntrackedPss(month?: string): Promise<UntrackedPssRow[]
 
   // PSS/Crossdocking yang belum dibuatkan shipment adalah pekerjaan terbuka: bulan sebelumnya
   // (sejak DATA_START_DATE) ikut tampil sebagai carry-over agar tidak perlu ganti filter bulan.
+  // Pembuatan trip efektif mulai November 2026 (keputusan owner, Des 2026): PSS/Crossdocking
+  // sebelum DATA_START_DATE tidak pernah ditawarkan untuk dibuatkan trip, apa pun filter bulannya.
   const range = monthSelectionRange(month)
+  const selectedFrom = carryOverRange(month)?.from ?? range?.from ?? DATA_START_DATE
+  const from = selectedFrom > DATA_START_DATE ? selectedFrom : DATA_START_DATE
+  pssQuery = pssQuery.gte('document_date', from)
+  cdQuery = cdQuery.gte('document_date', from)
   if (range) {
-    const from = carryOverRange(month)?.from ?? range.from
-    pssQuery = pssQuery.gte('document_date', from)
-    cdQuery = cdQuery.gte('document_date', from)
     if (range.to) {
       pssQuery = pssQuery.lt('document_date', range.to)
       cdQuery = cdQuery.lt('document_date', range.to)
