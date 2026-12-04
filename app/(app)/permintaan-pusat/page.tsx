@@ -131,7 +131,7 @@ export default function StockRequestPage() {
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Permintaan ke Pusat</h1>
+          <h1 className="text-3xl font-bold">Forecast</h1>
           <p className="mt-0.5 text-[14px] text-muted">
             Permintaan stok cabang (form F-SRU-SCMP-18) dibandingkan dengan penerimaan PTR. Kode item harus sama persis; -N dan -N-E dihitung terpisah.
           </p>

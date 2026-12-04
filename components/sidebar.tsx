@@ -46,7 +46,7 @@ const masterData: NavParent = {
 const dashboard: NavItem = ['Dashboard', '/dashboard', LayoutDashboard]
 const groups: readonly { label: string; items: readonly NavEntry[] }[] = [
   { label: 'Workspace', items: [['Task Board', '/', CheckSquare], ['Peta & Stok HD', '/peta-stok-hd', MapPin], ['Live Tracking', '/live-tracking', Radio]] },
-  { label: 'Operasional', items: [['Permintaan ke Pusat', '/permintaan-pusat', PackagePlus], ['Receiving', '/receiving', Package], ['Outbound', '/outbound', PackageOpen], ['Crossdocking', '/crossdocking', ArrowLeftRight], ['Dokumen TOA', '/toa', FileStack], ['Shipment', '/shipment', Truck], ['Shipment Cost', '/shipment-cost', DollarSign]] },
+  { label: 'Operasional', items: [['Forecast', '/permintaan-pusat', PackagePlus], ['Receiving', '/receiving', Package], ['Outbound', '/outbound', PackageOpen], ['Crossdocking', '/crossdocking', ArrowLeftRight], ['Dokumen TOA', '/toa', FileStack], ['Shipment', '/shipment', Truck], ['Shipment Cost', '/shipment-cost', DollarSign]] },
   { label: 'Monitoring', items: [inventory, stockOpname] },
   { label: 'Data & Sistem', items: [masterData] },
 ]
