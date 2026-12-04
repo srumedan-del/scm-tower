@@ -432,7 +432,16 @@ function RequestDialog({ draft: initial, skus, onClose, onSaved }: { draft: Draf
     startCounting(async () => {
       const result = await getSkuMetrics(list, draft.order_date)
       if (result.error) return notify.error('Gagal menghitung', result.error)
-      setMetrics(result.data ?? {})
+      const data = result.data ?? {}
+      setMetrics(data)
+      // Intransit dari StockAvCabang SIRUP terisi otomatis bila kolomnya masih kosong.
+      setDraft((current) => ({
+        ...current,
+        lines: current.lines.map((line) => {
+          const m = data[line.sku_code.trim().toUpperCase()]
+          return line.intransit.trim() === '' && m?.intransit != null ? { ...line, intransit: String(m.intransit) } : line
+        }),
+      }))
     })
   }
 
@@ -649,8 +658,8 @@ function WarningPanel({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
 
       {data && (
         <p className="text-xs text-slate-500">
-          Stok: snapshot SIRUP {fmtDmy(data.snapshot_date)}. Pemakaian: penjualan + konsumsi assembly {fmtDmy(data.sales_from)}–{fmtDmy(addDays(data.sales_to, -1))} ÷ {data.working_days} hari kerja.
-          Reorder point = harian × (lead time + safety). Saran qty = harian × (lead time + safety + cakupan) − (stok + gap permintaan yang belum dikirim pusat).
+          Stok: snapshot SIRUP {fmtDmy(data.snapshot_date)}. Intransit: StockAvCabang SIRUP {data.intransit_date ? fmtDmy(data.intransit_date) : 'belum ada'}. Pemakaian: penjualan + konsumsi assembly {fmtDmy(data.sales_from)}–{fmtDmy(addDays(data.sales_to, -1))} ÷ {data.working_days} hari kerja.
+          Reorder point = harian × (lead time + safety). Kiriman masuk = yang terbesar dari intransit atau gap permintaan yang belum diterima. Saran qty = harian × (lead time + safety + cakupan) − (stok + kiriman masuk). Cukup (hk) = (stok + intransit) ÷ pemakaian harian.
           Barang hasil assembly Medan (HD SET BLMDN…) tidak ditampilkan. Hari kerja tanpa Sabtu/Minggu dan libur akhir tahun.
         </p>
       )}
@@ -668,7 +677,7 @@ function WarningPanel({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
       </div>
 
       <div className="data-list-scroll max-h-[calc(100vh-26rem)] overflow-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <table className="w-full min-w-[1200px] text-[14px]">
+        <table className="w-full min-w-[1280px] text-[14px]">
           <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-left text-[12px] font-bold uppercase tracking-wider text-slate-800">
             <tr>
               <th className="w-8 px-3 py-3"><span className="sr-only">Pilih</span></th>
@@ -678,6 +687,7 @@ function WarningPanel({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
               <th className="whitespace-nowrap px-3 py-3 text-right">AVG/bln</th>
               <th className="whitespace-nowrap px-3 py-3 text-right">Stok</th>
               <th className="whitespace-nowrap px-3 py-3 text-right">Cukup (hk)</th>
+              <th className="whitespace-nowrap px-3 py-3 text-right">Intransit</th>
               <th className="whitespace-nowrap px-3 py-3 text-right">Gap minta</th>
               <th className="whitespace-nowrap px-3 py-3 text-right">ROP</th>
               <th className="whitespace-nowrap px-3 py-3">Perkiraan habis</th>
@@ -686,9 +696,9 @@ function WarningPanel({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-medium">
-            {loading && <SkeletonRows cols={12} />}
+            {loading && <SkeletonRows cols={13} />}
             {!loading && rows.length === 0 && (
-              <tr><td colSpan={12} className="px-4 py-10 text-center text-slate-400">Tidak ada item yang perlu dipesan.</td></tr>
+              <tr><td colSpan={13} className="px-4 py-10 text-center text-slate-400">Tidak ada item yang perlu dipesan.</td></tr>
             )}
             {!loading && rows.map((row) => {
               const late = row.order_by != null && row.order_by <= wibToday()
@@ -705,6 +715,7 @@ function WarningPanel({ onOrder }: { onOrder: (lines: DraftLine[]) => void }) {
                   <td className="px-3 py-2.5 text-right tabular-nums">{num(row.avg3)}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums">{num(row.stock)}</td>
                   <td className={`px-3 py-2.5 text-right font-bold tabular-nums ${row.level === 'Kritis' ? 'text-rose-700' : 'text-slate-800'}`}>{num(row.cover_days)}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-sky-700">{row.intransit ? num(row.intransit) : '—'}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{row.open_request ? num(row.open_request) : '—'}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{num(row.reorder_point)}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">{fmtDmy(row.stockout_date)}</td>

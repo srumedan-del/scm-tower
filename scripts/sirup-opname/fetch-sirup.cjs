@@ -12,6 +12,12 @@
  *   node fetch-sirup.cjs --force    -> tetap ambil walau akhir pekan
  *   node fetch-sirup.cjs --dry-run  -> hanya tampilkan hasil saringan, tidak menyimpan
  *   node fetch-sirup.cjs --debug    -> tampilkan urutan redirect dan simpan halaman hasil filter
+ *   node fetch-sirup.cjs --stockav-only -> hanya ambil Stock Availability Cabang (intransit) untuk Forecast
+ *   ... --seed="C:/.../StockAvCabang.xls"  -> tambah daftar SKU dari ekspor manual (sekali saja; berikutnya ikut dari snapshot)
+ *
+ * Setelah Stok Gudang, skrip juga mengambil laporan "Stock Availability Cabang" (StockAvCabang, lokasi MDN)
+ * ke tabel sirup_stock_av: stok, intransit, dan rata-rata penjualan per SKU. SIRUP mewajibkan daftar SKU,
+ * jadi dikirim gabungan kode dari stok SIRUP, master SKU, penerimaan sejak Jun 2026, dan snapshot sebelumnya.
  *
  * Kredensial SIRUP ada di scripts/sirup-opname/.env (lihat .env.example), diisi sendiri
  * oleh pemilik akun. Koneksi Supabase dibaca dari .env.local di root proyek.
@@ -25,6 +31,7 @@ const LOG_FILE = path.join(__dirname, 'fetch-sirup.log')
 const DRY_RUN = process.argv.includes('--dry-run')
 const FORCE = process.argv.includes('--force')
 const DEBUG = process.argv.includes('--debug')
+const STOCKAV_ONLY = process.argv.includes('--stockav-only')
 const argValue = name => process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3)
 
 const CATEGORIES = new Set(['HOLOW FIBER / DIALYZER', 'BLOOD TUBING SET'])
@@ -170,14 +177,9 @@ async function supabase(pathAndQuery, options = {}) {
   return body ? JSON.parse(body) : null
 }
 
-async function main() {
+/** Login SIRUP lalu pilih role (bawaan 407 = SCM Medan) dan client; sesi disimpan di cookie jar. */
+async function login() {
   if (!env.SIRUP_USERNAME || !env.SIRUP_PASSWORD) throw new Error('SIRUP_USERNAME dan SIRUP_PASSWORD belum diisi di scripts/sirup-opname/.env')
-  if (!DRY_RUN && (!SUPABASE_URL || !SERVICE_KEY)) throw new Error('Koneksi Supabase (.env.local) tidak ditemukan')
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
-  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay()
-
-  if (!FORCE && (weekday === 0 || weekday === 6)) { log(`${today} akhir pekan, tidak mengambil stok.`); return }
-
   // 1. Login
   const loginPage = await request(`${SIRUP_BASE}/site/login`)
   const loginResult = await request(`${SIRUP_BASE}/site/login`, {
@@ -202,6 +204,19 @@ async function main() {
     if (/name="role"/.test(aksesResult.text)) throw new Error('Gagal memilih role di SIRUP')
     log(`Role SIRUP: ${roles.find(r => r.value === role)?.label ?? role}`)
   }
+
+}
+
+async function main() {
+  if (!env.SIRUP_USERNAME || !env.SIRUP_PASSWORD) throw new Error('SIRUP_USERNAME dan SIRUP_PASSWORD belum diisi di scripts/sirup-opname/.env')
+  if (!DRY_RUN && (!SUPABASE_URL || !SERVICE_KEY)) throw new Error('Koneksi Supabase (.env.local) tidak ditemukan')
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay()
+
+  if (!FORCE && (weekday === 0 || weekday === 6)) { log(`${today} akhir pekan, tidak mengambil stok.`); return }
+
+  await login()
+  if (STOCKAV_ONLY) { await fetchStockAv(today); return }
 
   // 2. Filter Stok Gudang: CAB01-MDN / MDN-PAR / semua kategori
   const stockUrl = `${SIRUP_BASE}${STOCK_PATH}`
@@ -245,6 +260,99 @@ async function main() {
 
   // 6. Rawat penyimpanan: arsipkan ke D:\sirup sebelum membersihkan Supabase, lalu backup data opname
   await maintainStorage(today)
+
+  // 7. Stock Availability Cabang (intransit) untuk Forecast; gagal di sini tidak membatalkan snapshot opname.
+  try { await fetchStockAv(today) } catch (error) { log(`StockAvCabang GAGAL: ${error.message}`) }
+}
+
+// ── Stock Availability Cabang (StockAvCabang) ────────────────────────────────
+const STOCKAV_LOKASI = env.SIRUP_STOCKAV_LOKASI || 'MDN'
+const STOCKAV_BATCH = 250 // pencarian SKU di form SIRUP (getsku) rusak (404), jadi daftar SKU disusun sendiri
+
+function htmlRows(text) {
+  return [...text.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/gi)].map(m => [...m[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => decode(c[1])))
+}
+
+/** Baris StockAvCabang dari file ekspor (tabel HTML) menjadi objek kolom tabel sirup_stock_av. */
+function parseStockAv(text) {
+  const rows = htmlRows(text)
+  const norm = c => String(c).toUpperCase().replace(/\s+/g, '')
+  const headerIndex = rows.findIndex(r => r.some(c => norm(c) === 'SKU') && r.some(c => norm(c) === 'STOKINTRANSIT'))
+  if (headerIndex < 0) return []
+  const header = rows[headerIndex].map(c => c.toUpperCase().replace(/\s+/g, ''))
+  const get = (r, name) => { const i = header.indexOf(name); return i < 0 ? null : r[i] }
+  const num = v => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : 0 }
+  return rows.slice(headerIndex + 1).filter(r => get(r, 'SKU')).map(r => ({
+    cab: get(r, 'CAB'),
+    sku: String(get(r, 'SKU')).trim().toUpperCase(),
+    prod_name: get(r, 'PRODNAME'),
+    prod_kat: get(r, 'PRODKAT'),
+    stok_ng: num(get(r, 'STOKNG')),
+    stok_ed: num(get(r, 'STOKED')),
+    stok_consumable: num(get(r, 'STOKCONSUMABLE')),
+    stok_intransit: num(get(r, 'STOKINTRANSIT')),
+    stok_total: num(get(r, 'STOKTOTAL')),
+    avg_sales_3: num(get(r, 'AVGSALES3BLN')),
+    avg_sales_6: num(get(r, 'AVGSALES6BLN')),
+    avg_sales_12: num(get(r, 'AVGSALES12BLN')),
+  }))
+}
+
+/** Daftar SKU yang dikirim ke SIRUP (laporan menolak permintaan tanpa SKU). */
+async function stockAvSkus() {
+  const codes = new Set()
+  const add = rows => rows.forEach(r => { const v = String(Object.values(r)[0] ?? '').trim().toUpperCase(); if (v && !v.startsWith('BIA-')) codes.add(v) })
+  const [latest] = await supabase('sirup_stock_row?select=snapshot_date&order=snapshot_date.desc&limit=1')
+  if (latest) add(await supabaseAll(`sirup_stock_row?select=no_item&snapshot_date=eq.${latest.snapshot_date}`))
+  add(await supabaseAll('master_sku?select=sku_code'))
+  add(await supabaseAll('receiving_detail?select=item_no&posting_date=gte.2026-06-01'))
+  const yearAgo = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10)
+  add(await supabaseAll(`outbound_detail?select=item_no&is_sale=eq.true&posting_date=gte.${yearAgo}`))
+  try { add(await supabaseAll('sirup_stock_av?select=sku')) } catch { /* tabel belum ada */ }
+  // --seed=<file StockAvCabang.xls> menambah SKU dari ekspor manual (mis. kode SIRUP yang belum ada di master).
+  const seed = argValue('seed')
+  if (seed) parseStockAv(fs.readFileSync(seed, 'utf8')).forEach(r => codes.add(r.sku))
+  return [...codes].sort()
+}
+
+async function fetchStockAv(today) {
+  const home = await request(`${SIRUP_BASE}/`)
+  const href = home.text.match(/href="([^"]*forecast\/stokcabangnew[^"]*)"/)?.[1]
+  if (!href) throw new Error('Menu Stock Availability Cabang tidak ditemukan untuk role ini')
+  const url = new URL(href.replace(/&amp;/g, '&'), SIRUP_BASE).toString()
+  const page = await request(url)
+  const kategori = (() => {
+    const start = page.text.indexOf('name="kat[]"')
+    if (start < 0) return []
+    return [...page.text.slice(start, page.text.indexOf('</select>', start)).matchAll(/<option value="([^"]*)"/g)].map(o => decode(o[1])).filter(Boolean)
+  })()
+  const skus = await stockAvSkus()
+  const bySku = new Map()
+  let raw = ''
+  for (let i = 0; i < skus.length; i += STOCKAV_BATCH) {
+    const params = [['_csrf', csrfOf(page.text)], ['lokasi[]', STOCKAV_LOKASI], ...kategori.map(k => ['kat[]', k]), ...skus.slice(i, i + STOCKAV_BATCH).map(s => ['noitem[]', s]), ['tombol', 'exportexcel']]
+    const result = await request(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString() })
+    if (result.response.status !== 200 || /Database Exception/.test(result.text)) throw new Error(`Ekspor StockAvCabang ditolak SIRUP (HTTP ${result.response.status})`)
+    raw += result.text
+    for (const row of parseStockAv(result.text)) bySku.set(row.sku, row)
+  }
+  const rows = [...bySku.values()]
+  if (!rows.length) throw new Error('Ekspor StockAvCabang kosong')
+
+  const dir = path.join(LOCAL_DIR, today)
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, `StockAvCabang-${today}.xls`)
+  fs.writeFileSync(file, raw)
+  const transit = rows.filter(r => r.stok_intransit > 0)
+  log(`StockAvCabang ${STOCKAV_LOKASI}: ${rows.length} SKU dari ${skus.length} kode dikirim, ${transit.length} SKU intransit (${transit.reduce((s, r) => s + r.stok_intransit, 0)} qty). Arsip: ${file}`)
+  if (DRY_RUN) return
+
+  await supabase(`sirup_stock_av?snapshot_date=eq.${today}`, { method: 'DELETE' })
+  const records = rows.map(r => ({ ...r, snapshot_date: today, source_file: path.basename(file), uploaded_by: 'sirup-07.00' }))
+  for (let i = 0; i < records.length; i += 500) {
+    await supabase('sirup_stock_av', { method: 'POST', body: JSON.stringify(records.slice(i, i + 500)) })
+  }
+  log(`StockAvCabang ${today} disimpan ke Supabase (${records.length} SKU).`)
 }
 
 /** Ambil semua baris (melewati batas 1000 baris per permintaan Supabase). */
@@ -297,7 +405,7 @@ async function maintainStorage(today) {
   log(`Jumlah baris di Supabase: ${counts.join(', ')}`)
 }
 
-module.exports = { tableRows, extractLines, allRows, writeLocalCsv, maintainStorage }
+module.exports = { parseStockAv, fetchStockAv, tableRows, extractLines, allRows, writeLocalCsv, maintainStorage, login, request, csrfOf, form, SIRUP_BASE }
 
 if (require.main === module) {
   main().catch(error => { log(`GAGAL: ${error.message}`); process.exitCode = 1 })

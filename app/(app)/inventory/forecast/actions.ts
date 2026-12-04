@@ -62,7 +62,7 @@ export type StockRequest = {
 
 export type SkuOption = { sku_code: string; item_name: string; uom: string | null }
 
-export type SkuMetrics = { avg3: number; stock: number }
+export type SkuMetrics = { avg3: number; stock: number; intransit: number | null; intransit_date: string | null }
 
 export type StockRequestInput = {
   id?: number
@@ -285,6 +285,25 @@ function avgWindow(orderDate: string) {
   return { start, end }
 }
 
+/**
+ * Intransit per SKU dari snapshot StockAvCabang terakhir pada/sebelum tanggal tertentu.
+ * Tabel belum ada / belum pernah diunggah -> date null (intransit tidak diketahui).
+ */
+async function latestIntransit(onOrBefore: string, skus?: string[]) {
+  const empty = { date: null as string | null, bySku: new Map<string, number>() }
+  const { data: snap, error } = await supabaseAdmin.from('sirup_stock_av').select('snapshot_date')
+    .lte('snapshot_date', onOrBefore).order('snapshot_date', { ascending: false }).limit(1).maybeSingle()
+  if (error || !snap) return empty
+  const rows = await fetchAll<{ sku: string; stok_intransit: number }>((from, to) => {
+    let query = supabaseAdmin.from('sirup_stock_av').select('sku, stok_intransit').eq('snapshot_date', snap.snapshot_date)
+    if (skus) query = query.in('sku', skus)
+    return query.order('id').range(from, to)
+  })
+  const bySku = new Map<string, number>()
+  for (const row of rows) bySku.set(code(row.sku), (bySku.get(code(row.sku)) ?? 0) + Number(row.stok_intransit || 0))
+  return { date: snap.snapshot_date as string, bySku }
+}
+
 async function metricsOrThrow(skus: string[], orderDate: string): Promise<Record<string, SkuMetrics>> {
   const list = [...new Set(skus.map(code).filter(Boolean))]
   if (!list.length) return {}
@@ -304,7 +323,10 @@ async function metricsOrThrow(skus: string[], orderDate: string): Promise<Record
           .eq('snapshot_date', snapshot.data!.snapshot_date).in('no_item', list).order('id').range(from, to))
     : []
 
-  const result: Record<string, SkuMetrics> = Object.fromEntries(list.map(sku => [sku, { avg3: 0, stock: 0 }]))
+  const intransit = await latestIntransit(orderDate, list)
+  const result: Record<string, SkuMetrics> = Object.fromEntries(list.map(sku => [sku, {
+    avg3: 0, stock: 0, intransit: intransit.date ? intransit.bySku.get(sku) ?? 0 : null, intransit_date: intransit.date,
+  }]))
   for (const row of sales) {
     const sku = code(row.item_no)
     if (result[sku]) result[sku].avg3 += -Number(row.quantity || 0) / 3
@@ -502,6 +524,8 @@ export type EarlyWarningRow = {
   daily: number
   stock: number
   open_request: number
+  intransit: number
+  incoming: number
   cover_days: number | null
   reorder_point: number
   target: number
@@ -515,6 +539,7 @@ export type EarlyWarningParams = { leadTime: number; safetyDays: number; coverDa
 
 export type EarlyWarning = {
   snapshot_date: string | null
+  intransit_date: string | null
   sales_from: string
   sales_to: string
   working_days: number
@@ -524,9 +549,12 @@ export type EarlyWarning = {
 
 /**
  * Pemakaian harian = (penjualan + konsumsi assembly) 3 bulan penuh terakhir ÷ hari kerja periode itu.
- * Reorder point = harian × (lead time + safety). Posisi = stok SIRUP terakhir + gap permintaan yang belum dikirim pusat.
+ * Reorder point = harian × (lead time + safety).
+ * Kiriman masuk = maks(intransit StockAvCabang, gap permintaan yang belum diterima): intransit adalah bagian
+ * dari gap yang sudah dikirim pusat, jadi keduanya tidak dijumlah agar tidak dihitung dua kali.
+ * Posisi = stok SIRUP terakhir + kiriman masuk.
  * Saran qty = harian × (lead time + safety + cakupan) − posisi, dibulatkan ke atas.
- * Kritis = stok habis sebelum kiriman yang dipesan hari ini tiba (cakupan < lead time).
+ * Kritis = stok + intransit habis sebelum kiriman yang dipesan hari ini tiba (cakupan < lead time).
  */
 export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): Promise<{ data?: EarlyWarning; error?: string }> {
   await requireAuthenticatedUser()
@@ -554,16 +582,17 @@ export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): 
       ? await fetchAll<{ no_item: string; nama_item: string | null; qty: number }>((from, to) =>
           supabaseAdmin.from('sirup_stock_row').select('no_item, nama_item, qty').eq('snapshot_date', snap.snapshot_date).order('id').range(from, to))
       : []
-    const [master, requests] = await Promise.all([
+    const [master, requests, intransit] = await Promise.all([
       fetchAll<{ sku_code: string; item_name: string | null; uom: string | null }>((from, to) =>
         supabaseAdmin.from('master_sku').select('sku_code, item_name, uom').order('sku_code').range(from, to)),
       getStockRequests().catch(() => [] as StockRequest[]),
+      latestIntransit(today),
     ])
 
-    const items = new Map<string, { name: string; uom: string | null; sold: number; stock: number; open: number }>()
+    const items = new Map<string, { name: string; uom: string | null; sold: number; stock: number; open: number; transit: number }>()
     const get = (sku: string) => {
       let item = items.get(sku)
-      if (!item) { item = { name: '', uom: null, sold: 0, stock: 0, open: 0 }; items.set(sku, item) }
+      if (!item) { item = { name: '', uom: null, sold: 0, stock: 0, open: 0, transit: 0 }; items.set(sku, item) }
       return item
     }
     const assembled = new Set(sales.filter(row => row.entry_type === 'Assembly Output').map(row => code(row.item_no)))
@@ -579,6 +608,7 @@ export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): 
       if (row.nama_item) item.name = row.nama_item.trim()
     }
     for (const request of requests) for (const line of request.lines) if (line.gap > 0) get(code(line.sku_code)).open += line.gap
+    for (const [sku, qty] of intransit.bySku) if (qty > 0) get(sku).transit += qty
     const masterBySku = new Map(master.map(row => [code(row.sku_code), row]))
 
     const rows: EarlyWarningRow[] = []
@@ -586,11 +616,12 @@ export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): 
       if (!sku || item.sold <= 0) continue // tanpa pemakaian 3 bulan: tidak ada dasar ramalan
       if (assembled.has(sku) || sku.startsWith('BIA-')) continue // hasil assembly lokal / ongkos kirim
       const daily = item.sold / workingDays
-      const position = item.stock + item.open
+      const incoming = Math.max(item.transit, item.open)
+      const position = item.stock + incoming
       const reorderPoint = Math.ceil(daily * (params.leadTime + params.safetyDays))
       const target = Math.ceil(daily * (params.leadTime + params.safetyDays + params.coverDays))
       const suggested = Math.max(0, Math.ceil(target - position))
-      const coverDays = item.stock / daily
+      const coverDays = (item.stock + item.transit) / daily
       const positionCover = position / daily
       const level: WarningLevel = coverDays < params.leadTime
         ? 'Kritis'
@@ -608,6 +639,8 @@ export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): 
         daily: Math.round(daily * 10) / 10,
         stock: item.stock,
         open_request: item.open,
+        intransit: item.transit,
+        incoming,
         cover_days: Math.floor(coverDays),
         reorder_point: reorderPoint,
         target,
@@ -619,7 +652,7 @@ export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): 
     }
     const rank: Record<WarningLevel, number> = { Kritis: 0, 'Pesan sekarang': 1, Segera: 2, Aman: 3 }
     rows.sort((a, b) => rank[a.level] - rank[b.level] || (a.cover_days ?? 0) - (b.cover_days ?? 0))
-    return { data: { snapshot_date: snap?.snapshot_date ?? null, sales_from: start, sales_to: end, working_days: workingDays, params, rows } }
+    return { data: { snapshot_date: snap?.snapshot_date ?? null, intransit_date: intransit.date, sales_from: start, sales_to: end, working_days: workingDays, params, rows } }
   } catch (error: any) {
     return { error: error?.message || 'Gagal menghitung early warning.' }
   }
