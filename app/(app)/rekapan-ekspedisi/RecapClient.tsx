@@ -57,7 +57,7 @@ export default function RecapClient({ recap, months, month }: { recap: FreightRe
         <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">Rekapan gagal dimuat: {recap.error}</p>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" aria-label="Ringkasan">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Ringkasan">
         <Kpi label="POGA ekspedisi" value={String(withPo.length)} note={month === 'all' ? `sejak ${monthLabel(months[months.length - 1])}` : monthLabel(month)} />
         <Kpi label="Total biaya kirim" value={rp(withPo.reduce((sum, row) => sum + row.total, 0))} note="POGA saja, termasuk PPN" />
         <Kpi label="Belum ada pengajuan dana" value={String(waitingPa.length)} note={`${rp(waitingPa.reduce((sum, row) => sum + row.total, 0))}, invoice sudah ada`} />
@@ -82,7 +82,7 @@ export default function RecapClient({ recap, months, month }: { recap: FreightRe
         </label>
       </div>
 
-      <div className="data-list-scroll max-h-[calc(100vh-20rem)] min-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="data-list-scroll relative max-h-[calc(100vh-20rem)] min-h-72 overflow-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
         <table className="w-full min-w-[1280px] text-[14px]">
           <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-left text-[13px] font-bold uppercase tracking-wider text-slate-800">
             <tr>
