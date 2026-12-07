@@ -6,7 +6,7 @@
  *   npx tsx scripts/nav-sync/nav-sync.ts --dry-run     ambil dan hitung baris baru, tidak menyimpan
  *   npx tsx scripts/nav-sync/nav-sync.ts --probe       buka tiap halaman, catat judul/kolom + screenshot, tanpa unduh
  *   npx tsx scripts/nav-sync/nav-sync.ts --setup       buka jendela NAV (profil script) untuk mengatur kolom satu kali
- *   opsi: --days=14  --only=pss,ptr,ile  --headed (tampilkan jendela Chrome)  --windows-auth
+ *   opsi: --days=14  --only=pss,ptr,ile,poga  --headed (tampilkan jendela Chrome)  --windows-auth
  *         --run-id=N  jalankan permintaan "Update dari NAV" nomor N (dipakai nav-sync-watch.ts)
  * Setiap sinkronisasi sungguhan dicatat di tabel nav_sync_run (migrasi v56) agar terlihat di SCM Tower.
  * Bila sinkronisasi lain sedang berjalan, proses ini dilewati (profil Chrome tidak bisa dipakai berdua).
@@ -23,6 +23,8 @@ import { createClient } from '@supabase/supabase-js'
 import * as XLSX from 'xlsx'
 import { chromium, type Frame, type Page } from 'playwright-core'
 import { findNavHeaderRowIndex, formatError, normalizeKey } from '../../lib/nav-import/parse'
+import { FREIGHT_VENDORS, mapFreightPos } from '../../lib/freight-po'
+import { DATA_START_MONTH } from '../../lib/data-period'
 import { ingestIle, ingestPssHeader, ingestPtrHeader, type StepResult } from '../../lib/nav-import/pipeline'
 
 const ROOT = path.resolve(__dirname, '..', '..')
@@ -49,7 +51,7 @@ const COMPANY = env.NAV_COMPANY || 'PT. SINAR RODA UTAMA'
 const ARCHIVE = env.NAV_ARCHIVE_DIR || 'D:/nav'
 // --doc=PSS-2611-2186: ambil ILE satu dokumen saja, tanpa filter tanggal/lokasi (untuk menelusuri detail yang hilang).
 const DOC = option('doc')?.trim().toUpperCase() || null
-const ONLY = new Set(DOC ? ['ile'] : (option('only') ?? 'pss,ptr,ile').split(',').map((s) => s.trim().toLowerCase()))
+const ONLY = new Set(DOC ? ['ile'] : (option('only') ?? 'pss,ptr,ile,poga').split(',').map((s) => s.trim().toLowerCase()))
 
 // Halaman NAV dan field tanggal untuk filter. Bisa diganti lewat .env bila nomor halaman berbeda.
 // Hanya gudang Medan (SCM Tower berisi lokasi MDN-PAR saja): PSS & ILE per Location Code, PTR per Transfer-to Code.
@@ -162,7 +164,7 @@ async function probe(page: Page, frame: Frame, source: (typeof SOURCES)[number],
   log(`[probe] screenshot: ${shot}`)
 }
 
-async function download(page: Page, frame: Frame, source: (typeof SOURCES)[number], dir: string) {
+async function download(page: Page, frame: Frame, source: { key: string }, dir: string) {
   const button = await openInExcelButton(frame)
   const [file] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), button.click()])
   const target = path.join(dir, docFilter ? `${source.key}-${docFilter}.xlsx` : `${source.key}-${jakartaDate()}.xlsx`)
@@ -333,6 +335,17 @@ async function main() {
     if (!DOC && !PROBE && db && ONLY.has('ile') && !skipIle.has('outbound')) {
       try { await fillMissingPssDetails(page, db, from, to, dir) } catch (error) { log(`Peringatan susulan detail PSS: ${formatError(error)}`) }
     }
+
+    // POGA ekspedisi untuk Rekapan PQ Ekspedisi; gagal di sini tidak memengaruhi PSS/PTR/ILE.
+    if (!DOC && !PROBE && db && ONLY.has('poga')) {
+      try {
+        await syncFreightPo(page, db, from, dir)
+      } catch (error) {
+        failed = true
+        await page.screenshot({ path: path.join(dir, 'error-poga.png') }).catch(() => {})
+        note(`GAGAL POGA ekspedisi: ${formatError(error).split('\n')[0]}`)
+      }
+    }
   } finally {
     await browser.close()
   }
@@ -342,6 +355,52 @@ async function main() {
   log(failed ? 'Selesai dengan kegagalan. Data bisa di-upload manual seperti biasa.' : 'Selesai.')
   await finishRun(failed ? 'failed' : 'done', failed ? 'Sebagian data gagal diambil' : undefined)
   if (failed) process.exitCode = 1
+}
+
+/** Bulan nomor dokumen NAV ("2611") dari 2 bulan sebelum `from` s/d bulan ini; PA/penerimaan bisa menyusul. */
+function pogaMonths(from: string) {
+  const [y, m] = from.split('-').map(Number)
+  const end = jakartaDate().slice(0, 7)
+  const months: string[] = []
+  for (let i = -2; ; i++) {
+    const month = new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7)
+    if (month > end) return months
+    if (month >= DATA_START_MONTH) months.push(month.slice(2, 4) + month.slice(5, 7))
+  }
+}
+
+/** Purchase Orders, Purchase Lines, dan Posted Purchase Receipts vendor trucking → tabel freight_po. */
+async function syncFreightPo(page: Page, db: Db, from: string, dir: string) {
+  if (!DRY_RUN) {
+    const { error } = await db.from('freight_po').select('poga_no').limit(1)
+    if (error) { log(`POGA ekspedisi dilewati: ${error.message} (jalankan migrasi v73)`); return }
+  }
+  const numbers = pogaMonths(from).map((month) => `POGA-${month}*`).join('|')
+  const vendors = FREIGHT_VENDORS.map((vendor) => vendor.code).join('|')
+  const fetchList = async (key: string, navPage: string, numberField: string) => {
+    const filter = `'${numberField}' IS '${numbers}' AND 'Buy-from Vendor No.' IS '${vendors}'`
+    const open = async () => {
+      await page.goto(`${BASE}?company=${encodeURIComponent(COMPANY)}&page=${navPage}&filter=${encodeURIComponent(filter)}`, { waitUntil: 'domcontentloaded', timeout: 90_000 })
+      return waitForList(page)
+    }
+    const frame = await open().catch(async () => { await page.waitForTimeout(5000); return open() })
+    const rows = readRows(await download(page, frame, { key }, dir))
+    log(`${key}: ${rows.length} baris diunduh`)
+    return rows
+  }
+  const orders = await fetchList('poga', env.NAV_PAGE_PO || '9307', 'No.')
+  const lines = await fetchList('poga-lines', env.NAV_PAGE_PO_LINES || '518', 'Document No.')
+  const receipts = await fetchList('poga-ppr', env.NAV_PAGE_PPR || '145', 'Order No.')
+  // Vendor bisa melayani cabang lain: hanya lokasi Medan (atau kosong) yang disimpan.
+  const pos = mapFreightPos(orders, lines, receipts).filter((po) => !po.location_code || po.location_code === LOCATION)
+  if (DRY_RUN) {
+    for (const po of pos) log(`  ${JSON.stringify(po)}`)
+  } else if (pos.length) {
+    // Hanya kolom NAV yang dikirim, jadi isian user (PA, SPAB, trip) tidak tertimpa.
+    const { error } = await db.from('freight_po').upsert(pos.map((po) => ({ ...po, synced_at: new Date().toISOString() })), { onConflict: 'poga_no' })
+    if (error) throw new Error(error.message)
+  }
+  note(`POGA ekspedisi: ${pos.length} ${DRY_RUN ? 'terbaca (uji coba)' : 'diperbarui'}`)
 }
 
 const MAX_FILL_DOCS = 10
