@@ -3,6 +3,7 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin'
 import { requireAuthenticatedUser } from '@/lib/requireUser'
 import { wibToday } from '@/lib/wib-time'
+import { addWorkingDays, workingDaysBetween } from '@/lib/order-plan'
 
 /**
  * Permintaan ke Pusat (form F-SRU-SCMP-18). Realisasi dihitung otomatis dari penerimaan cabang:
@@ -486,34 +487,6 @@ export async function setLineClosed(lineId: number, closedQty: number, reason: s
 // ---------------------------------------------------------------------------
 // Early warning: apa yang harus dipesan ke pusat.
 
-/** Hari non-kerja selain Sabtu/Minggu (akhir tahun 2026: aktif lagi 4 Jan, 6 Jan libur). */
-const NON_WORKING = new Set(['2026-12-25', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-06'])
-
-function isWorkingDay(date: Date) {
-  const day = date.getUTCDay()
-  return day !== 0 && day !== 6 && !NON_WORKING.has(date.toISOString().slice(0, 10))
-}
-
-function workingDaysBetween(start: string, endExclusive: string) {
-  let count = 0
-  for (let d = new Date(`${start}T00:00:00Z`); d.toISOString().slice(0, 10) < endExclusive; d.setUTCDate(d.getUTCDate() + 1)) {
-    if (isWorkingDay(d)) count++
-  }
-  return count
-}
-
-/** Tanggal setelah menambah n hari kerja (n boleh negatif). */
-function addWorkingDays(start: string, n: number) {
-  const d = new Date(`${start}T00:00:00Z`)
-  const step = n >= 0 ? 1 : -1
-  let left = Math.abs(Math.round(n))
-  while (left > 0) {
-    d.setUTCDate(d.getUTCDate() + step)
-    if (isWorkingDay(d)) left--
-  }
-  return d.toISOString().slice(0, 10)
-}
-
 export type WarningLevel = 'Kritis' | 'Pesan sekarang' | 'Segera' | 'Aman'
 
 export type EarlyWarningRow = {
@@ -533,6 +506,8 @@ export type EarlyWarningRow = {
   stockout_date: string | null
   order_by: string | null
   level: WarningLevel
+  /** Isi karton besar dari master SKU. */
+  box: number | null
 }
 
 export type EarlyWarningParams = { leadTime: number; safetyDays: number; coverDays: number }
@@ -583,8 +558,8 @@ export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): 
           supabaseAdmin.from('sirup_stock_row').select('no_item, nama_item, qty').eq('snapshot_date', snap.snapshot_date).order('id').range(from, to))
       : []
     const [master, requests, intransit] = await Promise.all([
-      fetchAll<{ sku_code: string; item_name: string | null; uom: string | null }>((from, to) =>
-        supabaseAdmin.from('master_sku').select('sku_code, item_name, uom').order('sku_code').range(from, to)),
+      fetchAll<{ sku_code: string; item_name: string | null; uom: string | null; pcs_per_outer_box: number | null }>((from, to) =>
+        supabaseAdmin.from('master_sku').select('sku_code, item_name, uom, pcs_per_outer_box').order('sku_code').range(from, to)),
       getStockRequests().catch(() => [] as StockRequest[]),
       latestIntransit(today),
     ])
@@ -648,6 +623,7 @@ export async function getEarlyWarning(input: Partial<EarlyWarningParams> = {}): 
         stockout_date: addWorkingDays(today, Math.floor(coverDays)),
         order_by: addWorkingDays(today, Math.floor(positionCover - params.leadTime - params.safetyDays)),
         level,
+        box: Number(master?.pcs_per_outer_box) || null,
       })
     }
     const rank: Record<WarningLevel, number> = { Kritis: 0, 'Pesan sekarang': 1, Segera: 2, Aman: 3 }

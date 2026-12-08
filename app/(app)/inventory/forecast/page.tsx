@@ -13,6 +13,7 @@ import {
   deleteStockRequest, getEarlyWarning, getSkuMetrics, getSkuOptions, getStockRequests, saveStockRequest, setLineClosed, suggestOrderNo,
   type EarlyWarning, type EarlyWarningRow, type LineStatus, type SkuMetrics, type WarningLevel, type SkuOption, type StockRequest, type StockRequestLine,
 } from './actions'
+import OrderPlanPanel from './OrderPlanPanel'
 
 const STATUS_CLASS: Record<LineStatus, string> = {
   Terbuka: 'bg-rose-50 text-rose-700 border-rose-200',
@@ -25,7 +26,7 @@ const num = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleStr
 const pct = (received: number, need: number) => (need > 0 ? Math.min(100, Math.round((received / need) * 100)) : 100)
 const level = (stock: number | null, avg: number | null) => (avg && avg > 0 && stock != null ? (stock / avg).toFixed(1) : '—')
 
-type View = 'request' | 'item' | 'warning'
+type View = 'plan' | 'request' | 'item' | 'warning'
 type DraftLine = { sku_code: string; item_name: string; uom: string; qty: string; intransit: string; keterangan: string }
 type Draft = {
   id?: number
@@ -82,11 +83,11 @@ export default function StockRequestPage() {
     getSkuOptions().then(setSkus).catch(() => {})
   }, [])
 
-  async function startNew(lines: DraftLine[] = [emptyLine()]) {
+  async function startNew(lines: DraftLine[] = [emptyLine()], periode?: string) {
     const today = wibToday()
     let orderNo = ''
     try { orderNo = await suggestOrderNo(today) } catch { /* diisi manual */ }
-    setDraft({ order_no: orderNo, order_date: today, periode: periodeOf(today), requested_by: '', checked_by: '', approved_by: '', notes: '', lines })
+    setDraft({ order_no: orderNo, order_date: today, periode: periode ?? periodeOf(today), requested_by: '', checked_by: '', approved_by: '', notes: '', lines })
   }
 
   const totals = useMemo(() => {
@@ -154,7 +155,7 @@ export default function StockRequestPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-xl border border-slate-300 bg-white p-1" role="tablist" aria-label="Tampilan">
-          {([['request', 'Per permintaan'], ['item', 'Per item'], ['warning', 'Early warning']] as const).map(([key, label]) => (
+          {([['plan', 'Rencana pesan'], ['request', 'Per permintaan'], ['item', 'Per item'], ['warning', 'Early warning']] as const).map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -167,13 +168,15 @@ export default function StockRequestPage() {
             </button>
           ))}
         </div>
-        {view !== 'warning' && <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
+        {(view === 'request' || view === 'item') && <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
           <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} className="h-4 w-4 rounded border-slate-300" />
           Hanya yang masih ada gap
         </label>}
       </div>
 
-      {view === 'warning' ? (
+      {view === 'plan' ? (
+        <OrderPlanPanel onOrder={(lines, periode) => void startNew(lines, periode)} />
+      ) : view === 'warning' ? (
         <WarningPanel onOrder={(lines) => void startNew(lines)} />
       ) : view === 'request' ? (
         <div className="data-list-scroll max-h-[calc(100vh-20rem)] overflow-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
