@@ -217,6 +217,24 @@ export async function getSpabForPrint(id: number) {
     qtyBySku.set(sku, { qty: (current?.qty ?? 0) + qty, description: current?.description ?? row.description })
   }
 
+  // PSS crossdocking tidak punya baris di Outbound; barangnya disimpan di crossdocking_detail.
+  if (!qtyBySku.size && doc.pss_no) {
+    const { data: headers, error: headerError } = await supabaseAdmin.from('crossdocking_header').select('id').eq('pss_no', doc.pss_no)
+    if (headerError) throw headerError
+    const ids = (headers ?? []).map(row => row.id)
+    const { data: lines, error: lineError } = ids.length
+      ? await supabaseAdmin.from('crossdocking_detail').select('item_no, description, quantity').in('crossdocking_id', ids)
+      : { data: [], error: null }
+    if (lineError) throw lineError
+    for (const row of lines ?? []) {
+      const qty = Number(row.quantity) || 0
+      if (qty <= 0 || !row.item_no) continue
+      const sku = String(row.item_no).trim()
+      const current = qtyBySku.get(sku)
+      qtyBySku.set(sku, { qty: (current?.qty ?? 0) + qty, description: current?.description ?? row.description })
+    }
+  }
+
   const skus = [...qtyBySku.keys()]
   const { data: master } = skus.length
     ? await supabaseAdmin.from('master_sku').select('sku_code, item_name, uom, pcs_per_outer_box, outer_box_weight_kg, outer_box_cbm').in('sku_code', skus)
