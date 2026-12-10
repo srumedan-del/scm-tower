@@ -62,7 +62,9 @@ export async function buildShipmentCostWorkbook(rows: ShipmentCostRow[], month: 
   wb.calcProperties.fullCalcOnLoad = true
   const period = periodLabel(month)
   const sorted = [...rows].sort((a, b) =>
-    (a.document_date ?? '').localeCompare(b.document_date ?? '') || docNo(a).localeCompare(docNo(b)))
+    (a.document_date ?? '').slice(0, 10).localeCompare((b.document_date ?? '').slice(0, 10)) ||
+    (a.trip_id ?? '').localeCompare(b.trip_id ?? '') ||
+    docNo(a).localeCompare(docNo(b)))
 
   // Sheet detail terpisah: pengiriman Sumut & Aceh vs Crossdocking (Riau & Sumatera Barat).
   const addDetail = (sheetName: string, title: string, list: ShipmentCostRow[], tkbmRows: MonthlyTkbmCost[] = []) => {
