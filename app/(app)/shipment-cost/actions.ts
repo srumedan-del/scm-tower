@@ -768,6 +768,12 @@ export async function upsertShipmentCost(payload: UpsertCostPayload) {
       const { error: clearError } = await supabaseAdmin.from('shipment_tracking').update(cleared).in('id', others)
       if (clearError) throw new Error(clearError.message)
     }
+    // No. Voucher berlaku untuk seluruh trip: salin ke semua PSS di trip yang sama.
+    if ('payment_voucher_no' in normalizedData) {
+      const voucher = (normalizedData as any).payment_voucher_no || null
+      const { error: voucherError } = await supabaseAdmin.from('shipment_tracking').update({ payment_voucher_no: voucher }).eq('trip_id', tripId)
+      if (voucherError) throw new Error(voucherError.message)
+    }
   } else {
     const { error } = await supabaseAdmin
       .from('shipment_tracking')
