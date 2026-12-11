@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import {
   ArrowLeftRight, Boxes, CheckSquare, ChevronDown, ClipboardList, Database, DollarSign, FileStack,
-  LayoutDashboard, LogOut, MapPin, Menu, Package, PackageOpen, PackagePlus, PanelLeftClose, PanelLeftOpen, Radio, Truck, Warehouse, Wrench, X, ReceiptText,
+  LayoutDashboard, LogOut, MapPin, Menu, Package, PackageOpen, PackagePlus, PanelLeftClose, PanelLeftOpen, Radio, Truck, Wallet, Warehouse, Wrench, X, ReceiptText,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { getNavBadges, type NavBadges } from '@/app/(app)/nav-badges'
@@ -46,7 +46,7 @@ const masterData: NavParent = {
 const dashboard: NavItem = ['Dashboard', '/dashboard', LayoutDashboard]
 const groups: readonly { label: string; items: readonly NavEntry[] }[] = [
   { label: 'Workspace', items: [['Task Board', '/', CheckSquare], ['Peta & Stok HD', '/peta-stok-hd', MapPin], ['Live Tracking', '/live-tracking', Radio]] },
-  { label: 'Operasional', items: [['Receiving', '/receiving', Package], ['Outbound', '/outbound', PackageOpen], ['Crossdocking', '/crossdocking', ArrowLeftRight], ['Dokumen TOA', '/toa', FileStack], ['Shipment', '/shipment', Truck], ['Shipment Cost', '/shipment-cost', DollarSign], ['Rekapan PQ Ekspedisi', '/rekapan-ekspedisi', ReceiptText]] },
+  { label: 'Operasional', items: [['Receiving', '/receiving', Package], ['Outbound', '/outbound', PackageOpen], ['Crossdocking', '/crossdocking', ArrowLeftRight], ['Dokumen TOA', '/toa', FileStack], ['Shipment', '/shipment', Truck], ['Shipment Cost', '/shipment-cost', DollarSign], ['Pengajuan Dana', '/pengajuan-dana', Wallet], ['Rekapan PQ Ekspedisi', '/rekapan-ekspedisi', ReceiptText]] },
   { label: 'Monitoring', items: [inventory, stockOpname] },
   { label: 'Data & Sistem', items: [masterData] },
 ]
