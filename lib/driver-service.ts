@@ -28,7 +28,7 @@ export class DriverInputError extends Error {}
 async function findDriver(username: string) {
   const cleanUser = username.trim().toLowerCase()
   // Nilai ini masuk ke filter PostgREST, jadi karakter sintaks filter ditolak.
-  if (!/^[a-z0-9._-]+$/.test(cleanUser)) return null
+  if (!/^[a-z0-9._@-]+$/.test(cleanUser)) return null
 
   const { data, error } = await supabaseAdmin
     .from('master_driver')

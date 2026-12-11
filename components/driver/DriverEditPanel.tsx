@@ -3,7 +3,7 @@
 import { DialogShell, DialogHeader, dialogBodyClass, dialogFooterClass, dialogCancelClass, dialogPrimaryClass, dialogDangerClass, FormField as Field, DialogCancelButton } from '@/components/ui/FormDialog'
 import { useEffect, useState, useTransition } from 'react'
 import { upsertDriver, deleteDriver, getNextDriverCode, type DriverRow } from '@/app/(app)/master-data/drivers/actions'
-import { Sparkles, RefreshCw, KeyRound, Smartphone, UserRound } from 'lucide-react'
+import { RefreshCw, Smartphone, UserRound } from 'lucide-react'
 import { confirmAction, showSuccess } from '@/lib/feedback'
 
 const empty: Omit<DriverRow, 'id'> = {
@@ -36,6 +36,7 @@ export default function DriverEditPanel({
   const [deleting, startDeleting] = useTransition()
   const [generatingCode, setGeneratingCode] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [resetPin, setResetPin] = useState(false)
   const up = (k: keyof typeof form, v: any) => setForm(f => ({ ...f, [k]: v }))
 
   // Auto-numbering on modal mount for new driver/helper
@@ -86,11 +87,11 @@ export default function DriverEditPanel({
       const name = form.driver_name.trim()
       if (!code) { setErr('Kode wajib diisi'); return }
       if (!name) { setErr('Nama wajib diisi'); return }
-      // Dicek di sini juga: pesan error dari server disamarkan di production (React error #441).
+      // Dicek di sini juga supaya pesan langsung tampil tanpa menunggu server.
       const pin = (form.pin as string)?.trim()
-      if (pin && (!/^\d{6}$/.test(pin) || pin === '123456')) { setErr('PIN harus 6 angka dan tidak boleh 123456. Kosongkan bila belum ingin diisi.'); return }
+      if (pin && (!/^\d{6}$/.test(pin) || pin === '123456')) { setErr('PIN harus 6 angka dan tidak boleh 123456. Kosongkan bila tidak ingin mengganti.'); return }
       try {
-        await upsertDriver({
+        const result = await upsertDriver({
           id:          driver?.id,
           driver_code: code.toUpperCase(),
           driver_name: name.toUpperCase(),
@@ -101,7 +102,9 @@ export default function DriverEditPanel({
           notes:       (form.notes  as string)?.trim() || null,
           username:    (form.username as string)?.trim() || code.toLowerCase(),
           pin:         (form.pin as string)?.trim() || null,
+          reset_pin:   resetPin,
         })
+        if (!result.ok) { setErr(result.error); return }
         onClose(); onSaved(); void showSuccess({ title: 'Data kru tersimpan', details: [{ label: 'Kode', value: code.toUpperCase() }, { label: 'Nama', value: name.toUpperCase() }] })
       } catch (e: any) { setErr(e.message) }
     })
@@ -205,21 +208,43 @@ export default function DriverEditPanel({
                 />
               </Field>
 
-              <Field label={driver ? 'PIN BARU (KOSONGKAN JIKA TETAP)' : 'PIN KEAMANAN (6 ANGKA)'}>
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={(form.pin as string) ?? ''}
-                  onChange={e => up('pin', e.target.value.replace(/\D/g, ''))}
-                  className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm tracking-widest font-mono text-slate-800 transition-all focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                  placeholder="••••••"
-                />
-              </Field>
+              {driver ? (
+                <Field label="PIN BARU (KOSONGKAN JIKA TETAP)">
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={(form.pin as string) ?? ''}
+                    disabled={resetPin}
+                    onChange={e => up('pin', e.target.value.replace(/\D/g, ''))}
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm tracking-widest font-mono text-slate-800 transition-all focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100 disabled:bg-slate-100"
+                    placeholder="••••••"
+                  />
+                </Field>
+              ) : (
+                <Field label="PIN AWAL">
+                  <div className="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-sm tracking-widest text-slate-700">
+                    123456
+                  </div>
+                </Field>
+              )}
             </div>
             <p className="text-[11px] text-indigo-600/80">
-              Driver memasukkan Username dan PIN ini untuk masuk ke aplikasi di smartphone. Jika PIN dikosongkan, driver diminta membuat PIN sendiri saat login pertama.
+              {driver
+                ? 'Driver masuk ke aplikasi dengan Username dan PIN. PIN baru yang diisi admin langsung berlaku.'
+                : 'PIN awal semua driver baru adalah 123456. Saat login pertama di aplikasi, driver wajib membuat PIN sendiri.'}
             </p>
+            {driver && (
+              <label className="flex items-center gap-2 text-xs font-medium text-indigo-900 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={resetPin}
+                  onChange={e => { setResetPin(e.target.checked); if (e.target.checked) up('pin', '') }}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                Reset PIN ke 123456 (driver wajib membuat PIN baru saat login berikutnya)
+              </label>
+            )}
           </div>
 
           {/* SIM & HP */}
