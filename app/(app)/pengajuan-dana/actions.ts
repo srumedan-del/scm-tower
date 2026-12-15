@@ -102,50 +102,61 @@ export async function getFundRequestForPrint(id: number): Promise<FundRequestRow
   return mapRequest(data, names)
 }
 
-/** Trip terbaru beserta kru, kendaraan, kota tujuan, dan nomor pengajuan bila sudah dibuat. */
+/**
+ * Trip internal terbaru beserta kru, kendaraan, kota tujuan, dan nomor pengajuan bila sudah dibuat.
+ * Sumbernya shipment_tracking: baris di tabel `trip` baru dibuat saat driver menekan Mulai Trip,
+ * padahal uang jalan diajukan sebelum berangkat.
+ */
 export async function getRequestableTrips(): Promise<RequestableTrip[]> {
   await requireAuthenticatedUser()
-  const { data: trips, error } = await supabaseAdmin
-    .from('trip')
-    .select('id, trip_no, status, driver_id, helper_id, vehicle_id')
+  const { data: recent, error } = await supabaseAdmin
+    .from('shipment_tracking')
+    .select('trip_id, status, driver_id, helper_id, vehicle_id, destination_city, dk_lk')
+    .eq('cost_model', 'Internal')
+    .not('trip_id', 'is', null)
     .order('id', { ascending: false })
-    .limit(40)
+    .limit(500)
   if (error) throw error
-  if (!trips?.length) return []
 
-  const tripNos = trips.map(trip => String(trip.trip_no))
-  const vehicleIds = [...new Set(trips.map(trip => trip.vehicle_id).filter(Boolean))]
-  const [names, pssRes, vehicleRes, reqRes] = await Promise.all([
-    crewNames(trips.flatMap(trip => [trip.driver_id, trip.helper_id])),
-    supabaseAdmin.from('shipment_tracking').select('trip_id, destination_city, dk_lk').in('trip_id', tripNos),
+  const pssByTrip = new Map<string, NonNullable<typeof recent>>()
+  for (const row of recent ?? []) {
+    const key = String(row.trip_id)
+    pssByTrip.set(key, [...(pssByTrip.get(key) ?? []), row])
+  }
+  // Urutan Map mengikuti PSS terbaru, jadi trip yang baru dibuat ada di atas.
+  const entries = [...pssByTrip.entries()].slice(0, 40)
+  if (!entries.length) return []
+
+  const tripNos = entries.map(([tripNo]) => tripNo)
+  const rowsAll = entries.flatMap(([, rows]) => rows)
+  const vehicleIds = [...new Set(rowsAll.map(row => row.vehicle_id).filter(Boolean))]
+  const [names, vehicleRes, reqRes] = await Promise.all([
+    crewNames(rowsAll.flatMap(row => [row.driver_id, row.helper_id])),
     vehicleIds.length ? supabaseAdmin.from('transport_fleet').select('id, vehicle_no').in('id', vehicleIds) : Promise.resolve({ data: [], error: null }),
     supabaseAdmin.from('driver_fund_request').select('trip_no, request_no').in('trip_no', tripNos).neq('status', 'Ditolak'),
   ])
-  for (const res of [pssRes, vehicleRes, reqRes]) if (res.error) throw res.error
+  for (const res of [vehicleRes, reqRes]) if (res.error) throw res.error
 
   const vehicles = new Map((vehicleRes.data ?? []).map((v: any) => [Number(v.id), String(v.vehicle_no)]))
   const requests = new Map((reqRes.data ?? []).map((r: any) => [String(r.trip_no), String(r.request_no)]))
-  const pssByTrip = new Map<string, any[]>()
-  for (const row of pssRes.data ?? []) {
-    const key = String((row as any).trip_id)
-    pssByTrip.set(key, [...(pssByTrip.get(key) ?? []), row])
-  }
 
-  return trips.map(trip => {
-    const rows = pssByTrip.get(String(trip.trip_no)) ?? []
+  return entries.map(([tripNo, rows]) => {
+    const driverId = rows.find(r => r.driver_id != null)?.driver_id
+    const helperId = rows.find(r => r.helper_id != null)?.helper_id
+    const vehicleId = rows.find(r => r.vehicle_id != null)?.vehicle_id
     const cities = [...new Set(rows.map(r => String(r.destination_city ?? '').trim().toUpperCase()).filter(Boolean))]
     return {
-      trip_no: String(trip.trip_no),
-      status: trip.status ?? null,
-      driver_id: trip.driver_id == null ? null : Number(trip.driver_id),
-      helper_id: trip.helper_id == null ? null : Number(trip.helper_id),
-      driver_name: trip.driver_id == null ? null : names.get(Number(trip.driver_id)) ?? null,
-      helper_name: trip.helper_id == null ? null : names.get(Number(trip.helper_id)) ?? null,
-      vehicle_no: trip.vehicle_id == null ? null : vehicles.get(Number(trip.vehicle_id)) ?? null,
+      trip_no: tripNo,
+      status: rows[0].status ?? null,
+      driver_id: driverId == null ? null : Number(driverId),
+      helper_id: helperId == null ? null : Number(helperId),
+      driver_name: driverId == null ? null : names.get(Number(driverId)) ?? null,
+      helper_name: helperId == null ? null : names.get(Number(helperId)) ?? null,
+      vehicle_no: vehicleId == null ? null : vehicles.get(Number(vehicleId)) ?? null,
       dk_lk: rows.some(r => r.dk_lk === 'LK') ? 'LK' : rows.some(r => r.dk_lk === 'DK') ? 'DK' : null,
       destinations: cities.join(', '),
       pss_count: rows.length,
-      existing_request_no: requests.get(String(trip.trip_no)) ?? null,
+      existing_request_no: requests.get(tripNo) ?? null,
     }
   })
 }
