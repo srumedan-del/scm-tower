@@ -228,6 +228,26 @@ export async function getFundEstimate(tripNo: string, hasHelper: boolean): Promi
   return { ...result, basis: `Rata-rata ${tier.list.length} trip ${dkLk} dengan ${tier.label}, dibulatkan ke atas per Rp1.000.`, sample_size: tier.list.length }
 }
 
+export type SavedBank = { bank_name: string; bank_account_holder: string; bank_account_no: string }
+
+/** Rekening transfer terakhir yang dipakai driver ini, supaya tidak perlu diketik ulang. */
+export async function getLastBankForDriver(driverId: number | null): Promise<SavedBank | null> {
+  await requireAuthenticatedUser()
+  if (driverId == null) return null
+  const { data, error } = await supabaseAdmin
+    .from('driver_fund_request')
+    .select('bank_name, bank_account_holder, bank_account_no')
+    .eq('driver_id', driverId)
+    .eq('payment_method', 'Transfer')
+    .not('bank_account_no', 'is', null)
+    .order('id', { ascending: false })
+    .limit(1)
+  if (error || !data?.length) return null
+  const row = data[0]
+  if (!row.bank_name || !row.bank_account_holder || !row.bank_account_no) return null
+  return { bank_name: row.bank_name, bank_account_holder: row.bank_account_holder, bank_account_no: row.bank_account_no }
+}
+
 export type CreateFundRequestInput = FundAmounts & {
   trip_no: string
   request_date?: string

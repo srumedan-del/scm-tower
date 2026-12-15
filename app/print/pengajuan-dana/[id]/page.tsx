@@ -30,9 +30,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function BankForm({ row }: { row: FundRequestRow }) {
   const purpose = [`Uang jalan pengiriman ${row.trip_no}`, row.dk_lk, row.destinations, row.vehicle_no].filter(Boolean).join(' · ')
-  const breakdown = LINES.filter(line => Number(row[line.key]) > 0)
-    .map(line => `${line.label} ${rupiah(Number(row[line.key]))}`)
-    .join(', ')
   const transfer = row.payment_method === 'Transfer'
   return (
     <section className="form">
@@ -54,7 +51,6 @@ function BankForm({ row }: { row: FundRequestRow }) {
         </div>
         <div className="r"><span className="lab" /><span className="opt"><i className={`box ${!transfer ? 'on' : ''}`} /> Tunai</span></div>
         <div className="r"><span className="lab">Keterangan No. PA</span><span className="colon">:</span><span className="fill grow" /></div>
-        {breakdown && <div className="r detail"><span className="lab" /><span className="colon" /><span className="grow">Rincian: {breakdown}</span></div>}
         <div className="sign">
           <div><div>Diajukan,</div><div className="space" /><div className="line" /></div>
           <div><div>Diperiksa,</div><div className="space" /><div className="line" /><div className="nm">Erwin Sapta</div></div>

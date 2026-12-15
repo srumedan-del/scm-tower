@@ -6,7 +6,7 @@ import { Pencil, Plus, Printer, Trash2, Wallet } from 'lucide-react'
 import { DialogShell, DialogHeader, DialogCancelButton, dialogBodyClass, dialogFooterClass, dialogPrimaryClass, FormField as Field } from '@/components/ui/FormDialog'
 import { confirmAction, showSuccess } from '@/lib/feedback'
 import {
-  createFundRequest, deleteFundRequest, getFundEstimate, setFundRequestStatus, updateFundRequest,
+  createFundRequest, deleteFundRequest, getFundEstimate, getLastBankForDriver, setFundRequestStatus, updateFundRequest,
   type FundAmounts, type FundRequestRow, type FundRequestStatus, type RequestableTrip,
 } from './actions'
 
@@ -163,6 +163,22 @@ function CreateDialog({ trips, editing, onClose, onCreated }: { trips: Requestab
       .finally(() => { if (!cancelled) setLoadingEstimate(false) })
     return () => { cancelled = true }
   }, [trip?.trip_no, trip?.helper_id])
+
+  // Rekening driver yang pernah dipakai diisi otomatis; tetap bisa diubah (mis. driver berbeda).
+  useEffect(() => {
+    if (!trip || editing) return
+    let cancelled = false
+    getLastBankForDriver(trip.driver_id).then(saved => {
+      if (cancelled) return
+      if (saved) {
+        setMethod('Transfer')
+        setBank({ name: saved.bank_name, holder: saved.bank_account_holder, no: saved.bank_account_no })
+      } else {
+        setBank({ name: '', holder: '', no: '' })
+      }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [trip?.trip_no, trip?.driver_id])
 
   function save() {
     if (!trip) { setErr('Pilih trip terlebih dahulu'); return }
