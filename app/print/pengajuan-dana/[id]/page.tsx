@@ -73,6 +73,7 @@ function Receipt({ row }: { row: FundRequestRow }) {
       <h3>Tanda Terima Uang Medan</h3>
       <p className="sub">Telah Terima Uang Berupa: <span className="ref">{row.request_no} · {row.trip_no}</span></p>
       <table>
+        <colgroup><col className="c-date" /><col className="c-name" /><col className="c-desc" /><col className="c-amt" /><col className="c-ttd" /></colgroup>
         <thead><tr><th>Tanggal</th><th>Nama</th><th>Keterangan</th><th>Nominal</th><th>TTD</th></tr></thead>
         <tbody>
           {padded.map((line, i) => (
@@ -137,12 +138,18 @@ export default async function FundRequestPrintPage({ params }: Props) {
         .pd-print .sign .space { height: 12mm; }
         .pd-print .sign .line { border-bottom: 1px solid #111; }
         .pd-print .sign .nm { margin-top: 0.8mm; }
-        .pd-print .receipt { break-inside: avoid; font-size: 9.5pt; }
+        .pd-print .receipt { break-inside: avoid; font-size: 8.5pt; width: 100%; box-sizing: border-box; overflow: hidden; }
         .pd-print .receipt h3 { margin: 0 0 2mm; font-size: 10.5pt; }
         .pd-print .receipt .sub { margin: 0 0 1mm; }
-        .pd-print .receipt .ref { float: right; font-size: 8.5pt; color: #444; }
-        .pd-print .receipt table { width: 100%; border-collapse: collapse; }
-        .pd-print .receipt th, .pd-print .receipt td { border: 1px solid #111; padding: 1mm 2mm; height: 6mm; }
+        .pd-print .receipt .ref { float: right; font-size: 8pt; color: #444; }
+        .pd-print .receipt table { width: 100%; table-layout: fixed; border-collapse: collapse; border: 1px solid #111; }
+        .pd-print .receipt col.c-date { width: 22%; }
+        .pd-print .receipt col.c-name { width: 22%; }
+        .pd-print .receipt col.c-desc { width: 28%; }
+        .pd-print .receipt col.c-amt { width: 14%; }
+        .pd-print .receipt col.c-ttd { width: 14%; }
+        .pd-print .receipt table, .pd-print .receipt th, .pd-print .receipt td { font-size: 8.5pt; line-height: 1.25; }
+        .pd-print .receipt th, .pd-print .receipt td { border: 1px solid #111; padding: 1mm 1.5mm; height: 6mm; overflow-wrap: anywhere; box-sizing: border-box; }
         .pd-print .receipt th { text-align: center; }
         .pd-print .receipt td.num { text-align: right; font-variant-numeric: tabular-nums; }
         .pd-print .receipt tr.total td { font-weight: 700; }
