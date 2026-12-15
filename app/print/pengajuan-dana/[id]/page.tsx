@@ -53,7 +53,7 @@ function BankForm({ row }: { row: FundRequestRow }) {
           </span>
         </div>
         <div className="r"><span className="lab" /><span className="opt"><i className={`box ${!transfer ? 'on' : ''}`} /> Tunai</span></div>
-        <div className="r"><span className="lab">Keterangan No. PA</span><span className="colon">:</span><span className="fill grow">{row.request_no}</span></div>
+        <div className="r"><span className="lab">Keterangan No. PA</span><span className="colon">:</span><span className="fill grow" /></div>
         {breakdown && <div className="r detail"><span className="lab" /><span className="colon" /><span className="grow">Rincian: {breakdown}</span></div>}
         <div className="sign">
           <div><div>Diajukan,</div><div className="space" /><div className="line" /></div>
@@ -69,7 +69,6 @@ function BankForm({ row }: { row: FundRequestRow }) {
 function Receipt({ row }: { row: FundRequestRow }) {
   const lines = LINES.filter(line => Number(row[line.key]) > 0).map(line => ({
     label: line.key === 'other_amount' && row.other_notes ? `Lain-lain (${row.other_notes})` : line.label,
-    name: line.who === 'helper' ? row.helper_name ?? 'Helper' : row.driver_name ?? 'Driver',
     amount: Number(row[line.key]),
   }))
   const padded = [...lines, ...Array.from({ length: Math.max(0, 8 - lines.length) }, () => null)]
@@ -82,8 +81,8 @@ function Receipt({ row }: { row: FundRequestRow }) {
         <tbody>
           {padded.map((line, i) => (
             <tr key={i}>
-              <td>{line ? longDate(row.request_date) : ''}</td>
-              <td>{line?.name ?? ''}</td>
+              <td>{i === 0 ? longDate(row.request_date) : ''}</td>
+              <td>{i === 0 ? row.driver_name ?? '' : ''}</td>
               <td>{line?.label ?? ''}</td>
               <td className="num">{line ? rupiah(line.amount) : ''}</td>
               <td />
@@ -110,10 +109,6 @@ export default async function FundRequestPrintPage({ params }: Props) {
       <PrintToolbar />
       <div className="sheet">
         <BankForm row={row} />
-        <BankForm row={row} />
-      </div>
-      <div className="sheet second">
-        <Receipt row={row} />
         <Receipt row={row} />
       </div>
       <style>{`
@@ -146,7 +141,7 @@ export default async function FundRequestPrintPage({ params }: Props) {
         .pd-print .sign .space { height: 13mm; }
         .pd-print .sign .line { border-bottom: 1px solid #111; }
         .pd-print .sign .nm { margin-top: 0.8mm; }
-        .pd-print .receipt { margin-bottom: 11mm; break-inside: avoid; font-size: 9.5pt; border-bottom: 1px solid #111; padding-bottom: 6mm; }
+        .pd-print .receipt { break-inside: avoid; font-size: 9.5pt; }
         .pd-print .receipt h3 { margin: 0 0 2mm; font-size: 10.5pt; }
         .pd-print .receipt .sub { margin: 0 0 1mm; }
         .pd-print .receipt .ref { float: right; font-size: 8.5pt; color: #444; }
@@ -164,7 +159,6 @@ export default async function FundRequestPrintPage({ params }: Props) {
           .pd-print { background: #fff; padding: 0; }
           .pd-print .toolbar { display: none; }
           .pd-print .sheet { margin: 0; padding: 0; width: auto; min-height: 0; }
-          .pd-print .sheet.second { break-before: page; }
         }
       `}</style>
     </div>
