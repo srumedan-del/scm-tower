@@ -112,7 +112,7 @@ export default async function FundRequestPrintPage({ params }: Props) {
         .pd-print .toolbar { position: sticky; top: 0; display: flex; gap: 8px; padding: 8px; margin-bottom: 8px; background: #fff; border-radius: 8px; }
         .pd-print .toolbar button { padding: 6px 14px; border: 1px solid #94a3b8; border-radius: 6px; background: #f8fafc; cursor: pointer; font-size: 13px; }
         .pd-print .sheet { width: 190mm; min-height: 270mm; margin: 0 auto 12px; padding: 4mm; background: #fff; box-sizing: border-box; }
-        .pd-print .form { border: 1.5px solid #111; margin-bottom: 9mm; break-inside: avoid; }
+        .pd-print .form { border: 1.5px solid #111; margin-bottom: 7mm; break-inside: avoid; }
         .pd-print .form h2 { margin: 0; padding: 3.5mm 0; font-size: 11.5pt; text-align: center; border-bottom: 1px solid #111; }
         .pd-print .form .body { padding: 4mm 8mm 4mm; font-size: 9.5pt; }
         .pd-print .date { text-align: right; margin-bottom: 2mm; }
@@ -134,7 +134,7 @@ export default async function FundRequestPrintPage({ params }: Props) {
         .pd-print .bankfields .b > span:first-child { width: 14mm; }
         .pd-print .sign { display: flex; justify-content: space-between; margin-top: 5mm; text-align: center; font-size: 9.5pt; }
         .pd-print .sign > div { width: 38mm; }
-        .pd-print .sign .space { height: 13mm; }
+        .pd-print .sign .space { height: 12mm; }
         .pd-print .sign .line { border-bottom: 1px solid #111; }
         .pd-print .sign .nm { margin-top: 0.8mm; }
         .pd-print .receipt { break-inside: avoid; font-size: 9.5pt; }
@@ -153,7 +153,9 @@ export default async function FundRequestPrintPage({ params }: Props) {
         @page { size: A4 portrait; margin: 10mm; }
         @media print {
           .pd-print { background: #fff; padding: 0; }
+          html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; min-height: 0 !important; }
           .pd-print .toolbar { display: none; }
+          .pd-print .sheet { break-after: avoid; }
           .pd-print .sheet { margin: 0; padding: 0; width: auto; min-height: 0; }
         }
       `}</style>
