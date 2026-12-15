@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Printer, Trash2, Wallet } from 'lucide-react'
+import { Pencil, Plus, Printer, Trash2, Wallet } from 'lucide-react'
 import { DialogShell, DialogHeader, DialogCancelButton, dialogBodyClass, dialogFooterClass, dialogPrimaryClass, FormField as Field } from '@/components/ui/FormDialog'
 import { confirmAction, showSuccess } from '@/lib/feedback'
 import {
-  createFundRequest, deleteFundRequest, getFundEstimate, setFundRequestStatus,
+  createFundRequest, deleteFundRequest, getFundEstimate, setFundRequestStatus, updateFundRequest,
   type FundAmounts, type FundRequestRow, type FundRequestStatus, type RequestableTrip,
 } from './actions'
 
@@ -35,6 +35,7 @@ const inputClass = 'mt-1 w-full rounded-xl border border-slate-200 bg-white px-3
 export default function FundRequestClient({ requests, trips }: { requests: FundRequestRow[]; trips: RequestableTrip[] }) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<FundRequestRow | null>(null)
   const [busy, startBusy] = useTransition()
 
   function changeStatus(row: FundRequestRow, status: FundRequestStatus) {
@@ -96,6 +97,9 @@ export default function FundRequestClient({ requests, trips }: { requests: FundR
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1">
+                    {row.status === 'Diajukan' && (
+                      <button onClick={() => setEditing(row)} title="Edit pengajuan" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Pencil className="h-4 w-4" /></button>
+                    )}
                     <button onClick={() => window.open(`/print/pengajuan-dana/${row.id}`, '_blank', 'noopener')} title="Cetak form dan tanda terima" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800"><Printer className="h-4 w-4" /></button>
                     <button onClick={() => remove(row)} disabled={busy} title="Hapus" className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="h-4 w-4" /></button>
                   </div>
@@ -105,6 +109,15 @@ export default function FundRequestClient({ requests, trips }: { requests: FundR
           </tbody>
         </table>
       </div>
+
+      {editing && (
+        <CreateDialog
+          trips={trips}
+          editing={editing}
+          onClose={() => setEditing(null)}
+          onCreated={() => { setEditing(null); router.refresh() }}
+        />
+      )}
 
       {creating && (
         <CreateDialog
@@ -117,24 +130,30 @@ export default function FundRequestClient({ requests, trips }: { requests: FundR
   )
 }
 
-function CreateDialog({ trips, onClose, onCreated }: { trips: RequestableTrip[]; onClose: () => void; onCreated: (id: number) => void }) {
+function CreateDialog({ trips, editing, onClose, onCreated }: { trips: RequestableTrip[]; editing?: FundRequestRow; onClose: () => void; onCreated: (id: number) => void }) {
   const available = useMemo(() => trips.filter(t => !t.existing_request_no), [trips])
-  const [tripNo, setTripNo] = useState('')
-  const [amounts, setAmounts] = useState<FundAmounts>(EMPTY)
-  const [basis, setBasis] = useState<string | null>(null)
-  const [otherNotes, setOtherNotes] = useState('')
-  const [method, setMethod] = useState<'Tunai' | 'Transfer'>('Tunai')
-  const [bank, setBank] = useState({ name: '', holder: '', no: '' })
-  const [notes, setNotes] = useState('')
+  const [tripNo, setTripNo] = useState(editing?.trip_no ?? '')
+  const [amounts, setAmounts] = useState<FundAmounts>(editing ? Object.fromEntries(COMPONENTS.map(c => [c.key, Number(editing[c.key]) || 0])) as FundAmounts : EMPTY)
+  const [basis, setBasis] = useState<string | null>(editing?.estimate_basis ?? null)
+  const [otherNotes, setOtherNotes] = useState(editing?.other_notes ?? '')
+  const [method, setMethod] = useState<'Tunai' | 'Transfer'>(editing?.payment_method ?? 'Tunai')
+  const [bank, setBank] = useState({ name: editing?.bank_name ?? '', holder: editing?.bank_account_holder ?? '', no: editing?.bank_account_no ?? '' })
+  const [notes, setNotes] = useState(editing?.notes ?? '')
   const [err, setErr] = useState<string | null>(null)
   const [loadingEstimate, setLoadingEstimate] = useState(false)
   const [saving, startSaving] = useTransition()
 
-  const trip = trips.find(t => t.trip_no === tripNo) ?? null
+  const trip: RequestableTrip | null = editing
+    ? {
+        trip_no: editing.trip_no, status: null, driver_id: editing.driver_id, helper_id: editing.helper_id,
+        driver_name: editing.driver_name, helper_name: editing.helper_name, vehicle_no: editing.vehicle_no,
+        dk_lk: editing.dk_lk, destinations: editing.destinations ?? '', pss_count: 0, existing_request_no: editing.request_no,
+      }
+    : trips.find(t => t.trip_no === tripNo) ?? null
   const total = COMPONENTS.reduce((sum, c) => sum + (amounts[c.key] || 0), 0)
 
   useEffect(() => {
-    if (!trip) return
+    if (!trip || editing) return
     let cancelled = false
     setLoadingEstimate(true)
     setErr(null)
@@ -149,6 +168,20 @@ function CreateDialog({ trips, onClose, onCreated }: { trips: RequestableTrip[];
     if (!trip) { setErr('Pilih trip terlebih dahulu'); return }
     startSaving(async () => {
       setErr(null)
+      if (editing) {
+        const updated = await updateFundRequest(editing.id, {
+          ...amounts,
+          other_notes: otherNotes,
+          payment_method: method,
+          bank_name: bank.name,
+          bank_account_holder: bank.holder,
+          bank_account_no: bank.no,
+          notes,
+        })
+        if (!updated.ok) { setErr(updated.error); return }
+        onCreated(editing.id)
+        return
+      }
       const result = await createFundRequest({
         trip_no: trip.trip_no,
         driver_id: trip.driver_id,
@@ -172,9 +205,13 @@ function CreateDialog({ trips, onClose, onCreated }: { trips: RequestableTrip[];
 
   return (
     <DialogShell onClose={onClose} size="2xl">
-      <DialogHeader title="Buat pengajuan dana driver" subtitle="Pilih trip, periksa perkiraan biaya, lalu cetak form pengajuan dan tanda terima uang" icon={Wallet} />
+      <DialogHeader
+        title={editing ? `Edit pengajuan ${editing.request_no}` : 'Buat pengajuan dana driver'}
+        subtitle={editing ? 'Ubah nominal, pembayaran, atau catatan. Trip dan kru tidak bisa diganti.' : 'Pilih trip, periksa perkiraan biaya, lalu cetak form pengajuan dan tanda terima uang'}
+        icon={Wallet}
+      />
       <div className={dialogBodyClass}>
-        <Field label="Trip *">
+        {!editing && <Field label="Trip *">
           <select value={tripNo} onChange={e => setTripNo(e.target.value)} className={inputClass}>
             <option value="">Pilih trip…</option>
             {available.map(t => (
@@ -183,7 +220,7 @@ function CreateDialog({ trips, onClose, onCreated }: { trips: RequestableTrip[];
               </option>
             ))}
           </select>
-        </Field>
+        </Field>}
 
         {trip && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
@@ -248,7 +285,7 @@ function CreateDialog({ trips, onClose, onCreated }: { trips: RequestableTrip[];
         <span />
         <div className="flex gap-2.5">
           <DialogCancelButton onClose={onClose} />
-          <button onClick={save} disabled={saving || !trip || loadingEstimate} className={dialogPrimaryClass}>{saving ? 'Menyimpan…' : 'Simpan & cetak'}</button>
+          <button onClick={save} disabled={saving || !trip || loadingEstimate} className={dialogPrimaryClass}>{saving ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Simpan & cetak'}</button>
         </div>
       </div>
     </DialogShell>

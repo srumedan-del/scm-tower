@@ -302,6 +302,49 @@ export async function createFundRequest(input: CreateFundRequestInput): Promise<
   }
 }
 
+export type UpdateFundRequestInput = FundAmounts & {
+  other_notes?: string | null
+  payment_method: 'Tunai' | 'Transfer'
+  bank_name?: string | null
+  bank_account_holder?: string | null
+  bank_account_no?: string | null
+  notes?: string | null
+}
+
+/** Ubah nominal, pembayaran, dan catatan. Trip dan kru tetap; hanya boleh selama status masih Diajukan. */
+export async function updateFundRequest(id: number, input: UpdateFundRequestInput): Promise<ActionResult> {
+  await requireAuthenticatedUser()
+  try {
+    const amounts = Object.fromEntries(AMOUNT_KEYS.map(key => [key, money(input[key])])) as FundAmounts
+    const total = AMOUNT_KEYS.reduce((sum, key) => sum + amounts[key], 0)
+    if (total <= 0) return { ok: false, error: 'Total pengajuan masih Rp0, isi minimal satu komponen biaya' }
+    if (input.payment_method === 'Transfer' && (!input.bank_name?.trim() || !input.bank_account_no?.trim() || !input.bank_account_holder?.trim())) {
+      return { ok: false, error: 'Pembayaran transfer: bank, nama pemilik, dan nomor rekening wajib diisi' }
+    }
+    const transfer = input.payment_method === 'Transfer'
+    const { data, error } = await supabaseAdmin
+      .from('driver_fund_request')
+      .update({
+        ...amounts,
+        other_notes: amounts.other_amount > 0 ? input.other_notes?.trim() || null : null,
+        payment_method: input.payment_method,
+        bank_name: transfer ? input.bank_name?.trim() || null : null,
+        bank_account_holder: transfer ? input.bank_account_holder?.trim() || null : null,
+        bank_account_no: transfer ? input.bank_account_no?.trim() || null : null,
+        notes: input.notes?.trim() || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .eq('status', 'Diajukan')
+      .select('id')
+    if (error) return { ok: false, error: error.message }
+    if (!data?.length) return { ok: false, error: 'Pengajuan hanya bisa diedit selama statusnya Diajukan' }
+    return { ok: true }
+  } catch (e: any) {
+    return { ok: false, error: e?.message ?? 'Gagal menyimpan perubahan' }
+  }
+}
+
 export async function setFundRequestStatus(id: number, status: FundRequestStatus): Promise<ActionResult> {
   await requireAuthenticatedUser()
   const { error } = await supabaseAdmin.from('driver_fund_request').update({ status, updated_at: new Date().toISOString() }).eq('id', id)
