@@ -13,6 +13,7 @@ import {
 import type { RouteGap, RoutePoint } from './TripRouteMap'
 import { smoothRoute } from './route-smoothing'
 import { AdminEndTripButton } from './AdminEndTripButton'
+import DriverPingPanel from './DriverPingPanel'
 import { useAnimatedClose } from '@/components/ui/FormDialog'
 
 const TripRouteMap = dynamic(() => import('./TripRouteMap'), {
@@ -288,6 +289,9 @@ export default function DriverLiveTrackingMap() {
               </dl>
               {selectedTrip.started_at && !selectedTrip.completed_at && (
                 <AdminEndTripButton tripNo={selectedTrip.trip_id} odometerStart={selectedTrip.odometer_start} onDone={reload} />
+              )}
+              {selectedTrip.started_at && !selectedTrip.completed_at && (
+                <DriverPingPanel tripNo={selectedTrip.trip_id} onAnswered={reload} />
               )}
             </section>
 

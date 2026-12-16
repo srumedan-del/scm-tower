@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useFocusEffect, useRouter } from 'expo-router'
 import * as Network from 'expo-network'
 import { ApiError, clearSession } from './api'
-import { flushLocations } from './tracker'
+import { flushAllLocations } from './tracker'
+import { pollPing } from './ping'
 import { flushQueue, getQueue, subscribeQueue } from './queue'
 import { getCachedTrips, refreshTrips, type Trip } from './trips'
 
@@ -18,7 +19,7 @@ export function useQueue() {
 /** Kirim antrean saat sinyal kembali dan secara berkala selama aplikasi terbuka. */
 export function useBackgroundSync() {
   useEffect(() => {
-    const sync = () => { void flushQueue(); void flushLocations() }
+    const sync = () => { void flushQueue(); void flushAllLocations(); void pollPing() }
     sync()
     const timer = setInterval(sync, 30_000)
     const subscription = Network.addNetworkStateListener(state => {

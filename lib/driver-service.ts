@@ -948,3 +948,80 @@ export async function saveLocations(driverId: number, points: LocationPoint[], o
   )
   if (error) throw error
 }
+
+// ── Ping lokasi & status HP ───────────────────────────────────────────────────
+
+export type DeviceStatus = {
+  tracking?: boolean
+  fg_permission?: boolean
+  bg_permission?: boolean
+  gps_on?: boolean
+  battery_pct?: number | null
+  battery_optimized?: boolean
+  queued_points?: number
+  trip_id?: string | null
+  last_point_at?: string | null
+}
+
+const PING_VALID_MINUTES = 30
+
+/**
+ * HP menanyakan apakah admin meminta ping, sambil melaporkan status pelacakannya.
+ * Mengembalikan permintaan terbuka (belum dijawab, maksimal 30 menit) bila ada.
+ */
+export async function pollPing(driverId: number, status: DeviceStatus | null) {
+  if (status && typeof status === 'object') {
+    const clean: DeviceStatus = {
+      tracking: status.tracking === true,
+      fg_permission: status.fg_permission === true,
+      bg_permission: status.bg_permission === true,
+      gps_on: status.gps_on !== false,
+      battery_pct: Number.isFinite(Number(status.battery_pct)) ? Math.round(Number(status.battery_pct)) : null,
+      battery_optimized: status.battery_optimized === true,
+      queued_points: Number.isFinite(Number(status.queued_points)) ? Number(status.queued_points) : 0,
+      trip_id: typeof status.trip_id === 'string' ? status.trip_id.slice(0, 40) : null,
+      last_point_at: typeof status.last_point_at === 'string' ? status.last_point_at.slice(0, 40) : null,
+    }
+    const { error } = await supabaseAdmin.from('master_driver')
+      .update({ device_status: clean, device_status_at: new Date().toISOString() }).eq('id', driverId)
+    if (error) console.error('[ping] status', error.message)
+  }
+  const since = new Date(Date.now() - PING_VALID_MINUTES * 60_000).toISOString()
+  const { data, error } = await supabaseAdmin.from('driver_ping_request')
+    .select('id, trip_id')
+    .eq('driver_id', driverId).is('fulfilled_at', null).gte('requested_at', since)
+    .order('requested_at', { ascending: false }).limit(1)
+  if (error) throw error
+  return { ping: data?.[0] ? { id: Number(data[0].id), trip_id: (data[0].trip_id as string | null) ?? null } : null }
+}
+
+/** HP menjawab ping dengan lokasi terbarunya; titik juga masuk ke riwayat trip. */
+export async function answerPing(driverId: number, body: any) {
+  const id = Number(body?.id)
+  const latitude = Number(body?.latitude)
+  const longitude = Number(body?.longitude)
+  if (!Number.isInteger(id)) throw new DriverInputError('ID ping tidak valid')
+  const hasPosition = body?.latitude != null && body?.longitude != null
+    && Number.isFinite(latitude) && Math.abs(latitude) <= 90 && Number.isFinite(longitude) && Math.abs(longitude) <= 180
+  const positionAt = body?.position_at && Number.isFinite(Date.parse(body.position_at)) ? new Date(body.position_at).toISOString() : null
+  const { data: request, error: findError } = await supabaseAdmin.from('driver_ping_request')
+    .select('id, trip_id').eq('id', id).eq('driver_id', driverId).maybeSingle()
+  if (findError) throw findError
+  if (!request) throw new DriverAccessError('Ping tidak ditemukan')
+  const { error } = await supabaseAdmin.from('driver_ping_request').update({
+    fulfilled_at: new Date().toISOString(),
+    latitude: hasPosition ? latitude : null,
+    longitude: hasPosition ? longitude : null,
+    accuracy_m: Number.isFinite(Number(body?.accuracy)) ? Number(body.accuracy) : null,
+    position_at: positionAt,
+    battery_pct: Number.isFinite(Number(body?.battery_pct)) ? Math.round(Number(body.battery_pct)) : null,
+    issues: typeof body?.issues === 'string' ? body.issues.slice(0, 300) : null,
+  }).eq('id', id)
+  if (error) throw error
+  const tripId = (request.trip_id as string | null) ?? (typeof body?.trip_id === 'string' ? body.trip_id : null)
+  if (hasPosition && tripId) {
+    await saveLocations(driverId, [{
+      trip_id: tripId, latitude, longitude, speed_kmh: 0, recorded_at: positionAt ?? new Date().toISOString(),
+    }], { batch: true })
+  }
+}

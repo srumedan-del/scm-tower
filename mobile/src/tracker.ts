@@ -1,9 +1,12 @@
 import * as Location from 'expo-location'
 import * as TaskManager from 'expo-task-manager'
+import * as BackgroundTask from 'expo-background-task'
 import { ApiError, apiPost } from './api'
 import { db, deleteKv, getKv, setKv } from './db'
+import { pollPing } from './ping'
 
 const TASK_NAME = 'driver-trip-location'
+const WATCHDOG_TASK = 'driver-tracking-watchdog'
 const TRIP_KEY = 'tracking_trip'
 const LAST_POINT_KEY = 'tracking_last_point'
 const BATCH_SIZE = 100
@@ -46,6 +49,25 @@ TaskManager.defineTask<TaskData>(TASK_NAME, async ({ data, error }) => {
     )
   }
   await flushLocations()
+  // Cek permintaan ping admin; pakai bacaan GPS terbaru sebagai jawaban.
+  const newest = data.locations[data.locations.length - 1]
+  await pollPing(newest ? { latitude: newest.coords.latitude, longitude: newest.coords.longitude, accuracy: newest.coords.accuracy ?? null, at: newest.timestamp } : null)
+})
+
+/**
+ * Penjaga berkala (WorkManager, sekitar tiap 15 menit): bila Android mematikan pelacakan trip yang masih berjalan,
+ * hidupkan lagi, kirim titik yang tertunda, dan cek ping. Tidak bisa membangunkan aplikasi yang dihentikan paksa dari pengaturan.
+ */
+TaskManager.defineTask(WATCHDOG_TASK, async () => {
+  try {
+    const tripNo = getKv<string>(TRIP_KEY)
+    if (tripNo) await resumeTracking(tripNo)
+    await flushAllLocations()
+    await pollPing(null, true)
+    return BackgroundTask.BackgroundTaskResult.Success
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed
+  }
 })
 
 /**
@@ -60,6 +82,17 @@ function pointSpeedKmh(point: Location.LocationObject, last: LastPoint | null, h
   if (hours <= 0) return 0
   const computed = distanceMeters(last, here) / 1000 / hours
   return computed > MAX_SPEED_KMH ? 0 : Math.round(computed * 10) / 10
+}
+
+/** Kirim semua titik yang menumpuk (maksimal 10 batch per panggilan). */
+export async function flushAllLocations() {
+  for (let i = 0; i < 10; i++) {
+    const before = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM locations')?.n ?? 0
+    if (!before) return
+    await flushLocations()
+    const after = db.getFirstSync<{ n: number }>('SELECT COUNT(*) AS n FROM locations')?.n ?? 0
+    if (after >= before) return
+  }
 }
 
 export async function flushLocations() {
@@ -99,6 +132,7 @@ export async function startTracking(tripNo: string) {
       notificationColor: '#16302A',
     },
   })
+  try { await BackgroundTask.registerTaskAsync(WATCHDOG_TASK, { minimumInterval: 15 }) } catch { /* penjaga opsional */ }
   return true
 }
 
@@ -124,6 +158,7 @@ export async function stopTracking() {
   if (await Location.hasStartedLocationUpdatesAsync(TASK_NAME)) {
     await Location.stopLocationUpdatesAsync(TASK_NAME)
   }
+  try { await BackgroundTask.unregisterTaskAsync(WATCHDOG_TASK) } catch { /* belum terdaftar */ }
 }
 
 export async function currentPosition() {

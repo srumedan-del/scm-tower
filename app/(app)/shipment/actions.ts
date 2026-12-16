@@ -2081,3 +2081,45 @@ export async function getTripLocationHistory(tripId: string) {
   // Ambil titik terbaru, lalu urutkan dari awal perjalanan.
   return (data ?? []).reverse()
 }
+
+// ── Ping lokasi driver ────────────────────────────────────────────────────────
+
+export type DriverPingStatus = {
+  request: { id: number; requested_at: string; fulfilled_at: string | null; latitude: number | null; longitude: number | null; accuracy_m: number | null; position_at: string | null; battery_pct: number | null } | null
+  device: { status: Record<string, unknown> | null; seen_at: string | null }
+}
+
+/** Admin meminta HP driver di trip ini mengirim lokasi terakhirnya. */
+export async function requestDriverPing(tripNo: string): Promise<{ ok: boolean; error?: string; id?: number }> {
+  const user = await requireAuthenticatedUser()
+  const { data: trip, error } = await supabaseAdmin.from('trip').select('driver_id').eq('trip_no', tripNo).maybeSingle()
+  if (error) return { ok: false, error: 'Gagal membaca trip' }
+  if (!trip?.driver_id) return { ok: false, error: 'Trip ini belum punya driver' }
+  // Satu permintaan terbuka cukup; hindari tumpukan ping.
+  const since = new Date(Date.now() - 2 * 60_000).toISOString()
+  const { data: open } = await supabaseAdmin.from('driver_ping_request').select('id')
+    .eq('driver_id', trip.driver_id).is('fulfilled_at', null).gte('requested_at', since).limit(1)
+  if (open?.[0]) return { ok: true, id: Number(open[0].id) }
+  const { data, error: insertError } = await supabaseAdmin.from('driver_ping_request')
+    .insert({ driver_id: trip.driver_id, trip_id: tripNo, requested_by: (user as { email?: string } | null)?.email ?? null })
+    .select('id').single()
+  if (insertError) return { ok: false, error: 'Gagal membuat ping' }
+  return { ok: true, id: Number(data.id) }
+}
+
+export async function getDriverPingStatus(tripNo: string): Promise<DriverPingStatus> {
+  await requireAuthenticatedUser()
+  const { data: trip } = await supabaseAdmin.from('trip').select('driver_id').eq('trip_no', tripNo).maybeSingle()
+  const empty: DriverPingStatus = { request: null, device: { status: null, seen_at: null } }
+  if (!trip?.driver_id) return empty
+  const [{ data: request }, { data: driver }] = await Promise.all([
+    supabaseAdmin.from('driver_ping_request')
+      .select('id, requested_at, fulfilled_at, latitude, longitude, accuracy_m, position_at, battery_pct')
+      .eq('driver_id', trip.driver_id).order('requested_at', { ascending: false }).limit(1),
+    supabaseAdmin.from('master_driver').select('device_status, device_status_at').eq('id', trip.driver_id).maybeSingle(),
+  ])
+  return {
+    request: (request?.[0] as DriverPingStatus['request']) ?? null,
+    device: { status: (driver?.device_status as Record<string, unknown> | null) ?? null, seen_at: (driver?.device_status_at as string | null) ?? null },
+  }
+}

@@ -1,7 +1,7 @@
 import { decodeDriverSession, encodeDriverSession, type DriverSession } from '@/lib/driverAuth'
 import {
   DriverAccessError, DriverInputError, assertTripDriver, recordAppVersion, authenticateDriver, changeDefaultPin, changeDriverPin, checkEndTripLocation, finishTrip,
-  getTripClosingSummary, getTripCostDetails, isDriverActive, listDriverTripHistory, listDriverTrips, pinLockedMessage, recordExpense, recordFuel, saveLocations,
+  answerPing, getTripClosingSummary, pollPing, getTripCostDetails, isDriverActive, listDriverTripHistory, listDriverTrips, pinLockedMessage, recordExpense, recordFuel, saveLocations,
   startTrip, storeDriverImage, submitFailedDelivery, submitPod, updateDeliverySequence,
 } from '@/lib/driver-service'
 
@@ -118,6 +118,11 @@ export async function POST(request: Request, context: Context) {
         return json({ ok: true })
       case 'locations':
         await saveLocations(session.id, Array.isArray(body.points) ? body.points : [])
+        return json({ ok: true })
+      case 'ping-poll':
+        return json(await pollPing(session.id, body.status ?? null))
+      case 'ping-reply':
+        await answerPing(session.id, body)
         return json({ ok: true })
       case 'sequence':
         await updateDeliverySequence(session.id, Array.isArray(body.updates) ? body.updates : [])

@@ -3,13 +3,13 @@
     "name": "SCM Tower Driver",
     "slug": "scm-tower-driver",
     "scheme": "scmtowerdriver",
-    "version": "1.2.4",
+    "version": "1.2.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.scmtower.driver",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "backgroundColor": "#16302A",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -38,6 +38,7 @@
       "expo-router",
       "expo-secure-store",
       "expo-sqlite",
+      "expo-background-task",
       [
         "expo-camera",
         {
