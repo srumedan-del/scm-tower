@@ -908,12 +908,34 @@ export type LocationPoint = {
   recorded_at?: string
 }
 
-export async function saveLocations(driverId: number, points: LocationPoint[]) {
-  const tripNos = [...new Set(points.map(point => point.trip_id))]
-  for (const tripNo of tripNos) await assertTripDriver(tripNo, driverId, 'mengirim lokasi GPS')
+/**
+ * Simpan titik GPS. `batch: true` dipakai antrean offline di HP: titik dari trip yang bukan milik driver
+ * atau yang tidak valid dibuang (bukan dilempar), agar satu titik buruk tidak menahan seluruh antrean.
+ */
+export async function saveLocations(driverId: number, points: LocationPoint[], options: { batch?: boolean } = {}) {
+  const maxFuture = Date.now() + 5 * 60_000
+  const valid = points.slice(0, 500).filter(point => {
+    const recordedAt = point.recorded_at ? Date.parse(point.recorded_at) : Date.now()
+    return typeof point.trip_id === 'string' && point.trip_id
+      && Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 90
+      && Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180
+      && Number.isFinite(recordedAt) && recordedAt <= maxFuture
+  })
+
+  const allowed = new Set<string>()
+  for (const tripNo of new Set(valid.map(point => point.trip_id))) {
+    try {
+      await assertTripDriver(tripNo, driverId, 'mengirim lokasi GPS')
+      allowed.add(tripNo)
+    } catch (error) {
+      if (!options.batch || !(error instanceof DriverAccessError)) throw error
+    }
+  }
+  const rows = valid.filter(point => allowed.has(point.trip_id))
+  if (!rows.length) return
 
   const { error } = await supabaseAdmin.from('driver_location_logs').upsert(
-    points.map(point => ({
+    rows.map(point => ({
       trip_id: point.trip_id,
       driver_id: driverId,
       latitude: point.latitude,

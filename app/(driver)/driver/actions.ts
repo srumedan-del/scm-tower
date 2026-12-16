@@ -182,6 +182,17 @@ export async function saveDriverLocation(payload: {
   }
 }
 
+/** Kirim banyak titik GPS sekaligus (antrean offline di HP). Aman dikirim ulang. */
+export async function saveDriverLocations(points: service.LocationPoint[]) {
+  try {
+    const session = await requireDriverSession()
+    await service.saveLocations(session.id, Array.isArray(points) ? points : [], { batch: true })
+    return { success: true as const, error: undefined }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
 export async function logDriverFuel(payload: service.FuelInput & { driver_id?: number }) {
   try {
     const session = await requireDriverSession()

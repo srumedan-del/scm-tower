@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Navigation, User, Wallet } from 'lucide-react'
 import {
   driverChangePin, driverLogout, finishDriverTrip, getDriverTripHistory, getDriverTrips, getTripClosingSummary,
-  logDriverAdhocExpense, logDriverFuel, saveDriverLocation, startDriverTrip, submitDriverFailedPod, submitDriverPod,
+  logDriverAdhocExpense, logDriverFuel, saveDriverLocations, startDriverTrip, submitDriverFailedPod, submitDriverPod,
   type DriverHistoryTrip, type DriverSession, type DriverTrip,
 } from '../actions'
 import { BarcodeScannerModal } from '@/components/driver/BarcodeScannerModal'
 import { confirmAction } from '@/lib/feedback'
+import { enqueueGpsPoint, flushGpsQueue, lastQueuedPoint, pendingGpsCount } from '@/lib/gps-queue'
 import { SignatureCanvas } from '@/components/driver/SignatureCanvas'
 import {
   Button, Card, ChoiceRow, ConfirmSheet, ErrorText, Field, Meta, PhotoField, PhotoListField, StatusPill,
@@ -43,6 +44,8 @@ const FUEL_TYPES = ['Bio Solar', 'Dexlite', 'Pertamina Dex', 'Pertalite', 'Perta
 const EXPENSE_TYPES = ['Tol', 'Parkir', 'Tambal Ban', 'Retribusi', 'Lainnya']
 const NEAR_DESTINATION_METERS = 500
 const LOCATION_MIN_METERS = 50
+const LOCATION_MAX_ACCURACY_METERS = 100
+const LOCATION_FLUSH_INTERVAL_MS = 30_000
 
 type Ctx = {
   trips: DriverTrip[]
@@ -120,7 +123,7 @@ export function DriverApp({ driver }: { driver: DriverSession }) {
     window.setTimeout(() => setToast(null), 3000)
   }, [])
 
-  useLocationTracking(trips)
+  const pendingGps = useLocationTracking(trips)
 
   const ctx: Ctx = { trips, push, back, backToRoot, refresh, notify }
   const route = stack.at(-1)
@@ -144,7 +147,7 @@ export function DriverApp({ driver }: { driver: DriverSession }) {
       <main className={`flex flex-1 flex-col gap-3 p-4 ${route ? 'pb-[calc(2rem+env(safe-area-inset-bottom,0px))]' : 'pb-[calc(6rem+env(safe-area-inset-bottom,0px))]'}`}>
         {loading ? <Meta>Memuat data trip...</Meta> : route ? <RouteView route={route} ctx={ctx} /> : (
           <>
-            {tab === 'trips' && <TripsTab driverName={driver.driver_name} ctx={ctx} error={loadError} />}
+            {tab === 'trips' && <TripsTab driverName={driver.driver_name} ctx={ctx} error={loadError} pendingGps={pendingGps} />}
             {tab === 'money' && <MoneyTab ctx={ctx} />}
             {tab === 'profile' && <ProfileTab ctx={ctx} driver={driver} onLogout={async () => { await driverLogout(); router.replace('/driver/login') }} />}
           </>
@@ -185,32 +188,67 @@ function RouteView({ route, ctx }: { route: Route; ctx: Ctx }) {
   }
 }
 
-/** Kirim posisi selama ada trip berjalan dan portal terbuka (browser tidak bisa melacak di latar belakang). */
+/**
+ * Rekam posisi selama ada trip berjalan dan portal terbuka (browser tidak bisa melacak di latar belakang).
+ * Setiap titik disimpan dulu di HP, lalu dikirim per batch saat ada sinyal; titik yang gagal terkirim
+ * dicoba lagi otomatis, jadi tidak hilang saat melewati daerah tanpa sinyal. Mengembalikan jumlah titik yang menunggu.
+ */
 function useLocationTracking(trips: DriverTrip[]) {
   const running = trips.find(trip => trip.started_at && !trip.stops.every(isStopDone))?.trip_no ?? null
   const last = useRef<{ lat: number; lng: number } | null>(null)
+  const [pending, setPending] = useState(0)
+
+  // Kirim antrean selama portal terbuka, juga setelah trip selesai atau portal dibuka ulang.
+  useEffect(() => {
+    const flush = (force = false) => void flushGpsQueue(points => saveDriverLocations(points), force)
+    const refreshCount = () => setPending(pendingGpsCount())
+    const onVisible = () => { if (document.visibilityState === 'visible') flush(true) }
+    refreshCount()
+    flush(true)
+    const timer = window.setInterval(() => flush(), LOCATION_FLUSH_INTERVAL_MS)
+    const onOnline = () => flush(true)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('gps-queue-change', refreshCount)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('gps-queue-change', refreshCount)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [])
 
   useEffect(() => {
     if (!running || !('geolocation' in navigator)) return
+    const previous = lastQueuedPoint(running)
+    last.current = previous && Date.now() - Date.parse(previous.recorded_at) < 30 * 60_000
+      ? { lat: previous.latitude, lng: previous.longitude }
+      : null
     const watchId = navigator.geolocation.watchPosition(
       position => {
+        // Titik dengan akurasi buruk (sinyal GPS lemah) membuat jalur melompat, jadi dilewati.
+        if (position.coords.accuracy > LOCATION_MAX_ACCURACY_METERS) return
         const point = { lat: position.coords.latitude, lng: position.coords.longitude }
         const moved = last.current ? distanceMeters(last.current, point) : Infinity
         if (moved < LOCATION_MIN_METERS) return
         last.current = point
-        void saveDriverLocation({
+        enqueueGpsPoint({
           trip_id: running,
           latitude: point.lat,
           longitude: point.lng,
           speed_kmh: position.coords.speed ? Math.round(position.coords.speed * 3.6) : 0,
-          distance_from_last_meters: Number.isFinite(moved) ? moved : 0,
+          distance_from_last_meters: Number.isFinite(moved) ? Math.round(moved) : 0,
+          recorded_at: new Date(position.timestamp).toISOString(),
         })
+        void flushGpsQueue(points => saveDriverLocations(points))
       },
       () => {},
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 },
     )
     return () => navigator.geolocation.clearWatch(watchId)
   }, [running])
+
+  return pending
 }
 
 /** Jalankan aksi server, tampilkan error, lalu muat ulang data trip. */
@@ -244,7 +282,7 @@ function greeting() {
   return 'Selamat malam'
 }
 
-function TripsTab({ ctx, error, driverName }: { ctx: Ctx; error: string; driverName: string }) {
+function TripsTab({ ctx, error, driverName, pendingGps }: { ctx: Ctx; error: string; driverName: string; pendingGps: number }) {
   const stops = ctx.trips.flatMap(trip => trip.stops)
   const tiles = [
     { label: 'Menunggu', value: stops.filter(stop => !isStopDone(stop)).length, className: 'bg-[#F6EEDD] text-[#9A6C20]' },
@@ -257,6 +295,11 @@ function TripsTab({ ctx, error, driverName }: { ctx: Ctx; error: string; driverN
       <div>
         <p className="text-xl font-bold text-[#16302A]" suppressHydrationWarning>{greeting()}, {driverName}</p>
         <Meta>Utamakan keselamatan. Semoga pengiriman hari ini lancar.</Meta>
+        {pendingGps > 0 && (
+          <p className="mt-2 rounded-[10px] bg-[#F6EEDD] px-3 py-2 text-xs font-semibold text-[#9A6C20]">
+            {pendingGps} titik lokasi tersimpan di HP dan akan terkirim otomatis saat sinyal stabil. Jangan tutup aplikasi.
+          </p>
+        )}
       </div>
       {error ? <ErrorText>{error}</ErrorText> : null}
       <section className="flex flex-col gap-3 rounded-[18px] bg-[#16302A] p-4">
