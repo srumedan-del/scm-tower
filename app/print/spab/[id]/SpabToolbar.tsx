@@ -5,6 +5,26 @@ import { useEffect, useState } from 'react'
 type SaveHandle = { createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> }
 type SavePicker = (options: Record<string, unknown>) => Promise<SaveHandle>
 
+// Skala terkecil agar tetap terbaca; di bawah ini SPAB dibiarkan dua halaman.
+const MIN_FIT_SCALE = 0.62
+// Area cetak A4 dengan margin @page 14mm atas dan 12mm bawah.
+const PRINT_HEIGHT_MM = 297 - 14 - 12
+const MM_PX = 96 / 25.4
+
+/** Perkecil .page agar cetak browser muat satu lembar; mengembalikan fungsi pemulih. */
+function fitPageForPrint() {
+  const page = document.querySelector<HTMLElement>('.spab-print .page')
+  if (!page) return () => {}
+  const saved = { width: page.style.width, padding: page.style.padding, maxWidth: page.style.maxWidth, zoom: page.style.zoom }
+  // Ukur dengan lebar dan padding seperti saat dicetak.
+  Object.assign(page.style, { width: '182mm', maxWidth: 'none', padding: '0', zoom: '1' })
+  const heightMm = page.scrollHeight / MM_PX
+  const scale = heightMm > PRINT_HEIGHT_MM - 1 ? Math.max(MIN_FIT_SCALE, (PRINT_HEIGHT_MM - 1) / heightMm) : 1
+  Object.assign(page.style, { width: saved.width, maxWidth: saved.maxWidth, padding: saved.padding })
+  page.style.zoom = String(scale)
+  return () => { page.style.zoom = saved.zoom }
+}
+
 /** Ubah halaman SPAB (elemen .page) menjadi PDF A4, dipecah per halaman bila panjang. */
 async function renderPdf(page: HTMLElement) {
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')])
@@ -23,8 +43,18 @@ async function renderPdf(page: HTMLElement) {
   const width = 210 - margin * 2
   const pageHeight = 297 - margin * 2
   const pxPerMm = canvas.width / width
-  const slicePx = Math.floor(pageHeight * pxPerMm)
+  const contentHeight = canvas.height / pxPerMm
 
+  // SPAB dipaksa muat satu lembar: bila sedikit melebihi, seluruh isi diperkecil proporsional (tanda tangan tidak terpisah).
+  const fit = contentHeight > pageHeight ? pageHeight / contentHeight : 1
+  if (fit >= MIN_FIT_SCALE) {
+    const drawWidth = width * fit
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', margin + (width - drawWidth) / 2, margin, drawWidth, contentHeight * fit)
+    return pdf.output('blob')
+  }
+
+  // Terlalu panjang untuk satu lembar (banyak SKU): pecah per halaman.
+  const slicePx = Math.floor(pageHeight * pxPerMm)
   for (let top = 0, index = 0; top < canvas.height; top += slicePx, index++) {
     const height = Math.min(slicePx, canvas.height - top)
     const slice = document.createElement('canvas')
@@ -44,6 +74,15 @@ async function renderPdf(page: HTMLElement) {
 export function SpabToolbar({ fileName, autoPrint }: { fileName: string; autoPrint: boolean }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    let restore = () => {}
+    const before = () => { restore = fitPageForPrint() }
+    const after = () => restore()
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after) }
+  }, [])
 
   useEffect(() => {
     if (!autoPrint) return
