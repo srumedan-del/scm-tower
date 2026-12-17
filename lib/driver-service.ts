@@ -1025,3 +1025,8 @@ export async function answerPing(driverId: number, body: any) {
     }], { batch: true })
   }
 }
+
+export async function savePushToken(driverId: number, token: string) {
+  const { error } = await supabaseAdmin.from('master_driver').update({ push_token: token }).eq('id', driverId)
+  if (error) throw error
+}

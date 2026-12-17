@@ -19,3 +19,4 @@ alter table public.driver_ping_request enable row level security;
 
 alter table public.master_driver add column if not exists device_status jsonb;
 alter table public.master_driver add column if not exists device_status_at timestamptz;
+alter table public.master_driver add column if not exists push_token text;

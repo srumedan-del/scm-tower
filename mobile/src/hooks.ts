@@ -4,6 +4,7 @@ import * as Network from 'expo-network'
 import { ApiError, clearSession } from './api'
 import { flushAllLocations } from './tracker'
 import { pollPing } from './ping'
+import { registerPushToken } from './push'
 import { flushQueue, getQueue, subscribeQueue } from './queue'
 import { getCachedTrips, refreshTrips, type Trip } from './trips'
 
@@ -21,6 +22,7 @@ export function useBackgroundSync() {
   useEffect(() => {
     const sync = () => { void flushQueue(); void flushAllLocations(); void pollPing() }
     sync()
+    void registerPushToken()
     const timer = setInterval(sync, 30_000)
     const subscription = Network.addNetworkStateListener(state => {
       if (state.isInternetReachable !== false) sync()

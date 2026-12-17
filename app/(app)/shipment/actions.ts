@@ -8,6 +8,7 @@ import { PERSONAL_VEHICLE_TYPE } from '@/lib/personal-vehicle'
 import { getChargeOnlyPss } from '@/lib/charge-only-pss'
 import { DATA_START_DATE, carryOverRange, monthSelectionRange } from '@/lib/data-period'
 import { wibToday } from '@/lib/wib-time'
+import { sendPingPush } from '@/lib/push'
 
 export type ShipmentTrackingRow = {
   id: number
@@ -2092,7 +2093,7 @@ export type DriverPingStatus = {
 /** Admin meminta HP driver di trip ini mengirim lokasi terakhirnya. */
 export async function requestDriverPing(tripNo: string): Promise<{ ok: boolean; error?: string; id?: number }> {
   const user = await requireAuthenticatedUser()
-  const { data: trip, error } = await supabaseAdmin.from('trip').select('driver_id').eq('trip_no', tripNo).maybeSingle()
+  const { data: trip, error } = await supabaseAdmin.from('trip').select('driver_id, master_driver:driver_id(push_token)').eq('trip_no', tripNo).maybeSingle()
   if (error) return { ok: false, error: 'Gagal membaca trip' }
   if (!trip?.driver_id) return { ok: false, error: 'Trip ini belum punya driver' }
   // Satu permintaan terbuka cukup; hindari tumpukan ping.
@@ -2104,6 +2105,9 @@ export async function requestDriverPing(tripNo: string): Promise<{ ok: boolean; 
     .insert({ driver_id: trip.driver_id, trip_id: tripNo, requested_by: (user as { email?: string } | null)?.email ?? null })
     .select('id').single()
   if (insertError) return { ok: false, error: 'Gagal membuat ping' }
+  const owner = trip.master_driver as { push_token?: string | null } | { push_token?: string | null }[] | null
+  const token = Array.isArray(owner) ? owner[0]?.push_token : owner?.push_token
+  await sendPingPush(token, Number(data.id))
   return { ok: true, id: Number(data.id) }
 }
 

@@ -6,6 +6,7 @@ import { getToken } from '../src/api'
 import { useBackgroundSync } from '../src/hooks'
 import { colors } from '../src/theme'
 import '../src/tracker'
+import '../src/push'
 
 export default function RootLayout() {
   const router = useRouter()
