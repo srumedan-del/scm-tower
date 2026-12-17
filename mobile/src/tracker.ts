@@ -1,9 +1,12 @@
 import * as Location from 'expo-location'
 import * as TaskManager from 'expo-task-manager'
-import * as BackgroundTask from 'expo-background-task'
 import { ApiError, apiPost } from './api'
 import { db, deleteKv, getKv, setKv } from './db'
 import { pollPing } from './ping'
+
+// Dimuat aman: bila modul native tidak ada di build, aplikasi tetap terbuka tanpa penjaga.
+let BackgroundTask: typeof import('expo-background-task') | null = null
+try { BackgroundTask = require('expo-background-task') } catch { BackgroundTask = null }
 
 const TASK_NAME = 'driver-trip-location'
 const WATCHDOG_TASK = 'driver-tracking-watchdog'
@@ -64,9 +67,9 @@ TaskManager.defineTask(WATCHDOG_TASK, async () => {
     if (tripNo) await resumeTracking(tripNo)
     await flushAllLocations()
     await pollPing(null, true)
-    return BackgroundTask.BackgroundTaskResult.Success
+    return BackgroundTask?.BackgroundTaskResult.Success
   } catch {
-    return BackgroundTask.BackgroundTaskResult.Failed
+    return BackgroundTask?.BackgroundTaskResult.Failed
   }
 })
 
@@ -132,7 +135,7 @@ export async function startTracking(tripNo: string) {
       notificationColor: '#16302A',
     },
   })
-  try { await BackgroundTask.registerTaskAsync(WATCHDOG_TASK, { minimumInterval: 15 }) } catch { /* penjaga opsional */ }
+  try { await BackgroundTask?.registerTaskAsync(WATCHDOG_TASK, { minimumInterval: 15 }) } catch { /* penjaga opsional */ }
   return true
 }
 
@@ -158,7 +161,7 @@ export async function stopTracking() {
   if (await Location.hasStartedLocationUpdatesAsync(TASK_NAME)) {
     await Location.stopLocationUpdatesAsync(TASK_NAME)
   }
-  try { await BackgroundTask.unregisterTaskAsync(WATCHDOG_TASK) } catch { /* belum terdaftar */ }
+  try { await BackgroundTask?.unregisterTaskAsync(WATCHDOG_TASK) } catch { /* belum terdaftar */ }
 }
 
 export async function currentPosition() {
